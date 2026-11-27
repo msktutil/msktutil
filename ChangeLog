@@ -245,6 +245,22 @@ Unreleased
   the first place. -v/--version remains valid standalone
   (msktutil -v); --help remains valid both standalone and after a
   mode argument, matching the common "<command> --help" convention.
+- Replace the hand-rolled option parser with getopt_long (#155):
+  mode (create/update/.../reset) is still a fixed, hard-coded leading
+  argument, exactly as before -- getopt_long only parses the flags
+  that follow it. Every flag's missing-argument/unknown-option error
+  now comes from getopt_long itself, dropping the ~20 custom
+  "Error: no X given after '--Y'" messages that mostly repeated what
+  --help/the man page already document. --host, an undocumented
+  alias for --hostname/-h that never appeared in --help or the man
+  page's OPTIONS section, is dropped. A required-argument flag
+  immediately followed by another flag with no value given still
+  consumes that following flag as its value, same as before this
+  change (and the same as every other getopt_long-based tool) -- use
+  --flag=value for any value that itself needs to start with a
+  hyphen. On a platform whose libc doesn't provide getopt_long
+  (e.g. HP-UX), fall back to a vendored copy of ya_getopt
+  (https://github.com/kubo/ya_getopt)
 
 Release 1.2.2
 

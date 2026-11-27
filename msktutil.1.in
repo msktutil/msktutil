@@ -422,7 +422,7 @@ This will create a computer account in Active Directory with a new password, wri
 and ensure that it has both "host" and "HTTP" service principals are on it for the hostname.
 .PP
 .nf
-@PACKAGE_NAME@ pre-create --host computer1.example.com
+@PACKAGE_NAME@ pre-create --hostname computer1.example.com
 .fi
 .PP
 This will pre-create an account for computer1 with the default password using your credentials.  This
@@ -431,7 +431,7 @@ can be done on a central host, e.g. to script the addition of many hosts.  You c
 domain.
 .PP
 .nf
-@PACKAGE_NAME@ create --host afs --service afs --enctypes des-cbc-crc,des-cbc-md5
+@PACKAGE_NAME@ create --hostname afs --service afs --enctypes des-cbc-crc,des-cbc-md5
 .fi
 .PP
 This will create an afs/cell.name@REALM principal, and associate that principal with a computer

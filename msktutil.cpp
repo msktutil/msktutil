@@ -33,6 +33,11 @@
 #ifndef HAVE_STRTOLL
 #include "strtoll.h"
 #endif
+#ifndef HAVE_GETOPT_LONG
+#include "ya_getopt.h"
+#else
+#include <getopt.h>
+#endif
 #include <cctype>
 #include <memory>
 #include <algorithm>
@@ -971,6 +976,90 @@ void msktutil_exec::set_mode(msktutil_mode mode) {
     this->mode = mode;
 }
 
+/* Long-only options (no short form) need a val outside any real
+ * char range so they can't collide with one -- getopt_long()
+ * returns this value in optc when one of these is matched. */
+enum {
+    OPT_HELP = 256,
+    OPT_REMOVE_SERVICE,
+    OPT_REMOVE_UNKNOWN,
+    OPT_OLD_ACCOUNT_PASSWORD,
+    OPT_PASSWORD,
+    OPT_DONT_CHANGE_PASSWORD,
+    OPT_SITE,
+    OPT_ENCTYPES,
+    OPT_ALLOW_WEAK_CRYPTO,
+    OPT_ENABLE,
+    OPT_NO_PAC,
+    OPT_DISABLE_NO_PAC,
+    OPT_USE_SERVICE_ACCOUNT,
+    OPT_DELEGATION,
+    OPT_DISABLE_DELEGATION,
+    OPT_DONT_EXPIRE_PASSWORD,
+    OPT_DONT_UPDATE_DNSHOSTNAME,
+    OPT_DO_EXPIRE_PASSWORD,
+    OPT_COMPUTER_NAME,
+    OPT_UPN,
+    OPT_DESCRIPTION,
+    OPT_SERVER,
+    OPT_SERVER_BEHIND_NAT,
+    OPT_REALM,
+    OPT_SET_SAMBA_SECRET,
+    OPT_USE_SAMBA_CMD,
+    OPT_USER_CREDS_ONLY,
+    OPT_KEYTAB_AUTH_AS,
+    OPT_AUTO_UPDATE_INTERVAL,
+    OPT_REMOVE_OLD,
+    OPT_REMOVE_ENCTYPE,
+    OPT_CHECK_REPLICATION,
+    OPT_VERBOSE
+};
+
+static const struct option long_opts[] = {
+    {"help",                    no_argument,       NULL, OPT_HELP},
+    {"service",                 required_argument, NULL, 's'},
+    {"remove-service",          required_argument, NULL, OPT_REMOVE_SERVICE},
+    {"remove-unknown",          no_argument,       NULL, OPT_REMOVE_UNKNOWN},
+    {"hostname",                required_argument, NULL, 'h'},
+    {"no-canonical-name",       no_argument,       NULL, 'n'},
+    {"old-account-password",    required_argument, NULL, OPT_OLD_ACCOUNT_PASSWORD},
+    {"password",                required_argument, NULL, OPT_PASSWORD},
+    {"dont-change-password",    no_argument,       NULL, OPT_DONT_CHANGE_PASSWORD},
+    {"site",                    required_argument, NULL, OPT_SITE},
+    {"enctypes",                required_argument, NULL, OPT_ENCTYPES},
+    {"allow-weak-crypto",       no_argument,       NULL, OPT_ALLOW_WEAK_CRYPTO},
+    {"enable",                  no_argument,       NULL, OPT_ENABLE},
+    {"no-pac",                  no_argument,       NULL, OPT_NO_PAC},
+    {"disable-no-pac",          no_argument,       NULL, OPT_DISABLE_NO_PAC},
+    {"use-service-account",     no_argument,       NULL, OPT_USE_SERVICE_ACCOUNT},
+    {"delegation",              no_argument,       NULL, OPT_DELEGATION},
+    {"disable-delegation",      no_argument,       NULL, OPT_DISABLE_DELEGATION},
+    {"dont-expire-password",    no_argument,       NULL, OPT_DONT_EXPIRE_PASSWORD},
+    {"dont-update-dnshostname", no_argument,       NULL, OPT_DONT_UPDATE_DNSHOSTNAME},
+    {"do-expire-password",      no_argument,       NULL, OPT_DO_EXPIRE_PASSWORD},
+    {"computer-name",           required_argument, NULL, OPT_COMPUTER_NAME},
+    {"account-name",            required_argument, NULL, OPT_COMPUTER_NAME},
+    {"upn",                     required_argument, NULL, OPT_UPN},
+    {"keytab",                  required_argument, NULL, 'k'},
+    {"base",                    required_argument, NULL, 'b'},
+    {"description",             required_argument, NULL, OPT_DESCRIPTION},
+    {"server",                  required_argument, NULL, OPT_SERVER},
+    {"server-behind-nat",       no_argument,       NULL, OPT_SERVER_BEHIND_NAT},
+    {"realm",                   required_argument, NULL, OPT_REALM},
+    {"no-reverse-lookups",      no_argument,       NULL, 'N'},
+    {"set-samba-secret",        no_argument,       NULL, OPT_SET_SAMBA_SECRET},
+    {"use-samba-cmd",           required_argument, NULL, OPT_USE_SAMBA_CMD},
+    {"user-creds-only",         no_argument,       NULL, OPT_USER_CREDS_ONLY},
+    {"keytab-auth-as",          required_argument, NULL, OPT_KEYTAB_AUTH_AS},
+    {"auto-update-interval",    required_argument, NULL, OPT_AUTO_UPDATE_INTERVAL},
+    {"sasl-mechanisms",         required_argument, NULL, 'm'},
+    {"remove-old",              required_argument, NULL, OPT_REMOVE_OLD},
+    {"remove-enctype",          required_argument, NULL, OPT_REMOVE_ENCTYPE},
+    {"check-replication",       no_argument,       NULL, OPT_CHECK_REPLICATION},
+    {"verbose",                 no_argument,       NULL, OPT_VERBOSE},
+    {NULL, 0, NULL, 0}
+};
+
 Globals *Globals::instance;
 
 int main(int argc, char *argv [])
@@ -979,7 +1068,6 @@ int main(int argc, char *argv [])
     setbuf(stdout, NULL);
     initialize_g_context();
 
-    int i;
     msktutil_exec *exec = Globals::exec();
     msktutil_flags *flags = Globals::flags();
 
@@ -1020,411 +1108,171 @@ int main(int argc, char *argv [])
         goto error;
     }
 
-    for (i = 2; i < argc; i++) {
+    {
+        int optc;
+        /* getopt_long() scans starting at argv[1]/optind=1 by its own
+         * convention (argv[0] is assumed to be the program name) --
+         * shift by one position so it scans from the flags that
+         * follow the mode argument, never the mode itself. */
+        int sub_argc = argc - 1;
+        char **sub_argv = argv + 1;
 
-        /* Display Help Messages and exit */
-        if (!strcmp(argv[i], "--help")) {
-            do_help();
-            return 0;
-        }
-
-        /* Service Principal Name */
-        if (!strcmp(argv[i], "--service") || !strcmp(argv[i], "-s")) {
-            if (++i < argc) {
-                exec->add_principals.push_back(argv[i]);
-            } else {
-                fprintf(stderr,
-                        "Error: no service principal given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-        if (!strcmp(argv[i], "--remove-service")) {
-            if (++i < argc) {
-                exec->remove_principals.push_back(argv[i]);
-            } else {
-                fprintf(stderr,
-                        "Error: no service principal given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* remove keytab entries for principals AD no longer knows
-         * about for this account */
-        if (!strcmp(argv[i], "--remove-unknown")) {
-            flags->remove_unknown = true;
-            continue;
-        }
-
-        /* Host name */
-        if (!strcmp(argv[i], "--host") ||
-            !strcmp(argv[i], "--hostname") ||
-            !strcmp(argv[i], "-h")) {
-            if (++i < argc) {
-                flags->hostname = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no name given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* no canonical name */
-        if (!strcmp(argv[i], "--no-canonical-name") ||
-            !strcmp(argv[i], "-n")) {
-            flags->no_canonical_name = true;
-            continue;
-        }
-
-        /* computer password */
-        if (!strcmp(argv[i], "--old-account-password")) {
-            if (++i < argc) {
-                flags->old_account_password = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no password given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        if (!strcmp(argv[i], "--password")) {
-            if (++i < argc) {
-                                flags->password_from_cmdline = true;
-                                flags->password = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no password given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* do not change the password */
-        if (!strcmp(argv[i], "--dont-change-password")) {
-            flags->dont_change_password = true;
-            continue;
-        }
-
-        /* site */
-        if (!strcmp(argv[i], "--site")) {
-            if (++i < argc) {
-                flags->site = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no site given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* W2008 msDs-supportedEncryptionTypes */
-        if (!strcmp(argv[i], "--enctypes")) {
-            if (++i < argc) {
-                if (!set_supportedEncryptionTypes(flags, argv[i])) {
+        while ((optc = getopt_long(sub_argc, sub_argv, ":s:h:nk:b:Nm:",
+                                   long_opts, NULL)) != -1) {
+            switch (optc) {
+            case OPT_HELP:
+                do_help();
+                return 0;
+            case 's':
+                exec->add_principals.push_back(optarg);
+                break;
+            case OPT_REMOVE_SERVICE:
+                exec->remove_principals.push_back(optarg);
+                break;
+            case OPT_REMOVE_UNKNOWN:
+                flags->remove_unknown = true;
+                break;
+            case 'h':
+                flags->hostname = optarg;
+                break;
+            case 'n':
+                flags->no_canonical_name = true;
+                break;
+            case OPT_OLD_ACCOUNT_PASSWORD:
+                flags->old_account_password = optarg;
+                break;
+            case OPT_PASSWORD:
+                flags->password_from_cmdline = true;
+                flags->password = optarg;
+                break;
+            case OPT_DONT_CHANGE_PASSWORD:
+                flags->dont_change_password = true;
+                break;
+            case OPT_SITE:
+                flags->site = optarg;
+                break;
+            case OPT_ENCTYPES:
+                if (!set_supportedEncryptionTypes(flags, optarg)) {
                     goto error;
                 }
-            } else {
-                fprintf(stderr,
-                        "Error: no enctype after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* Re-activate DES encryption in fake krb5.conf */
-        if (!strcmp(argv[i], "--allow-weak-crypto")) {
-            flags->allow_weak_crypto = true;
-            continue;
-        }
-
-        /* Enable the account */
-        if (!strcmp(argv[i], "--enable")) {
-            flags->disable_account = VALUE_OFF;
-            continue;
-        }
-
-        /* Disable the PAC ? */
-        if (!strcmp(argv[i], "--no-pac")) {
-            flags->no_pac = VALUE_ON;
-            continue;
-        }
-        if (!strcmp(argv[i], "--disable-no-pac")) {
-            flags->no_pac = VALUE_OFF;
-            continue;
-        }
-
-        /* Use service account */
-        if (!strcmp(argv[i], "--use-service-account")) {
-            flags->use_service_account = true;
-            continue;
-        }
-
-        /* Trust for delegation ? */
-        if (!strcmp(argv[i], "--delegation")) {
-            flags->delegate = VALUE_ON;
-            continue;
-        }
-        if (!strcmp(argv[i], "--disable-delegation")) {
-            flags->delegate = VALUE_OFF;
-            continue;
-        }
-
-        /* Password expiry (is rotation required?) */
-        if (!strcmp(argv[i], "--dont-expire-password")) {
-            flags->dont_expire_password = VALUE_ON;
-            continue;
-        }
-
-        /* Prevent dnsHostName attribute update */
-        if (!strcmp(argv[i], "--dont-update-dnshostname")) {
-            flags->dont_update_dnshostname = VALUE_ON;
-            continue;
-        }
-
-        if (!strcmp(argv[i], "--do-expire-password")) {
-            flags->dont_expire_password = VALUE_OFF;
-            continue;
-        }
-
-        /* Use a certain sam account name */
-        if (!strcmp(argv[i], "--computer-name") ||
-            !strcmp(argv[i], "--account-name")) {
-            if (++i < argc) {
-                flags->sAMAccountName = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no name given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        if (!strcmp(argv[i], "--upn")) {
-            if (++i < argc) {
+                break;
+            case OPT_ALLOW_WEAK_CRYPTO:
+                flags->allow_weak_crypto = true;
+                break;
+            case OPT_ENABLE:
+                flags->disable_account = VALUE_OFF;
+                break;
+            case OPT_NO_PAC:
+                flags->no_pac = VALUE_ON;
+                break;
+            case OPT_DISABLE_NO_PAC:
+                flags->no_pac = VALUE_OFF;
+                break;
+            case OPT_USE_SERVICE_ACCOUNT:
+                flags->use_service_account = true;
+                break;
+            case OPT_DELEGATION:
+                flags->delegate = VALUE_ON;
+                break;
+            case OPT_DISABLE_DELEGATION:
+                flags->delegate = VALUE_OFF;
+                break;
+            case OPT_DONT_EXPIRE_PASSWORD:
+                flags->dont_expire_password = VALUE_ON;
+                break;
+            case OPT_DONT_UPDATE_DNSHOSTNAME:
+                flags->dont_update_dnshostname = VALUE_ON;
+                break;
+            case OPT_DO_EXPIRE_PASSWORD:
+                flags->dont_expire_password = VALUE_OFF;
+                break;
+            case OPT_COMPUTER_NAME:
+                /* also reached via --account-name, same long_opts val */
+                flags->sAMAccountName = optarg;
+                break;
+            case OPT_UPN:
                 flags->set_userPrincipalName = true;
-                flags->userPrincipalName = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no principal given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* Use certain keytab file */
-        if (!strcmp(argv[i], "--keytab") || !strcmp(argv[i], "-k")) {
-            if (++i < argc) {
-                flags->keytab_file = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no file given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* Use a certain LDAP base OU ? */
-        if (!strcmp(argv[i], "--base") || !strcmp(argv[i], "-b")) {
-            if (++i < argc) {
-                flags->ldap_ou = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no base given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* Set the description on the computer account */
-        if (!strcmp(argv[i], "--description")) {
-            if (++i < argc) {
-                flags->description = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no description given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* Use a certain LDAP server */
-        if (!strcmp(argv[i], "--server")) {
-            if (++i < argc) {
-                flags->server = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no server given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* ignore server IP validation error caused by NAT */
-        if (!strcmp(argv[i], "--server-behind-nat")) {
-            flags->server_behind_nat = true;
-            continue;
-        }
-
-        /* Use a certain realm */
-        if (!strcmp(argv[i], "--realm")) {
-            if (++i < argc) {
-                flags->realm_name = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no realm given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* do not reverse lookup server names */
-        if (!strcmp(argv[i], "--no-reverse-lookups") ||
-            !strcmp(argv[i], "-N")) {
-            flags->no_reverse_lookups = true;
-            continue;
-        }
-
-        /* synchronize machine password with samba */
-        if (!strcmp(argv[i], "--set-samba-secret")) {
-            flags->set_samba_secret = true;
-            continue;
-        }
-
-        /* use supplied command instead of samba net */
-        if (!strcmp(argv[i], "--use-samba-cmd")) {
-            if (++i < argc) {
-                flags->samba_cmd = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no command given after '%s'\n",
-                        argv[i -1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        /* Use user Kerberos credentials only */
-        if (!strcmp(argv[i], "--user-creds-only")) {
-            flags->user_creds_only = true;
-            continue;
-        }
-
-        if (!strcmp(argv[i], "--keytab-auth-as")) {
-            if (++i < argc) {
-                flags->keytab_auth_princ = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no principal given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        if (!strcmp(argv[i], "--auto-update-interval")) {
-            if (++i < argc) {
-                flags->auto_update_interval = atoi(argv[i]);
-            } else {
-                fprintf(stderr,
-                        "Error: no number given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        if (!strcmp(argv[i], "--sasl-mechanisms") || !strcmp(argv[i], "-m")) {
-            if (++i < argc) {
-                flags->sasl_mechanisms = argv[i];
-            } else {
-                fprintf(stderr,
-                        "Error: no SASL candidate mechanisms list given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        if (!strcmp(argv[i], "--remove-old")) {
-            if (++i < argc) {
-                flags->cleanup_days = atoi(argv[i]);
-            } else {
-                fprintf(stderr,
-                        "Error: no number given after '%s'\n",
-                        argv[i - 1]
-                    );
-                goto error;
-            }
-            continue;
-        }
-
-        if (!strcmp(argv[i], "--remove-enctype")) {
-            if (++i < argc) {
-                int enctype = parse_enctype(argv[i]);
+                flags->userPrincipalName = optarg;
+                break;
+            case 'k':
+                flags->keytab_file = optarg;
+                break;
+            case 'b':
+                flags->ldap_ou = optarg;
+                break;
+            case OPT_DESCRIPTION:
+                flags->description = optarg;
+                break;
+            case OPT_SERVER:
+                flags->server = optarg;
+                break;
+            case OPT_SERVER_BEHIND_NAT:
+                flags->server_behind_nat = true;
+                break;
+            case OPT_REALM:
+                flags->realm_name = optarg;
+                break;
+            case 'N':
+                flags->no_reverse_lookups = true;
+                break;
+            case OPT_SET_SAMBA_SECRET:
+                flags->set_samba_secret = true;
+                break;
+            case OPT_USE_SAMBA_CMD:
+                flags->samba_cmd = optarg;
+                break;
+            case OPT_USER_CREDS_ONLY:
+                flags->user_creds_only = true;
+                break;
+            case OPT_KEYTAB_AUTH_AS:
+                flags->keytab_auth_princ = optarg;
+                break;
+            case OPT_AUTO_UPDATE_INTERVAL:
+                flags->auto_update_interval = atoi(optarg);
+                break;
+            case 'm':
+                flags->sasl_mechanisms = optarg;
+                break;
+            case OPT_REMOVE_OLD:
+                flags->cleanup_days = atoi(optarg);
+                break;
+            case OPT_REMOVE_ENCTYPE: {
+                int enctype = parse_enctype(optarg);
                 if (enctype < 0) {
                     goto error;
                 }
                 flags->cleanup_enctype = enctype;
-            } else {
+                break;
+            }
+            case OPT_CHECK_REPLICATION:
+                flags->check_replication = true;
+                break;
+            case OPT_VERBOSE:
+                do_verbose();
+                break;
+            case ':':
                 fprintf(stderr,
-                        "Error: no enctype given after '%s'\n",
-                        argv[i - 1]
+                        "Error: option '%s' requires an argument\n",
+                        sub_argv[optind - 1]
+                    );
+                goto error;
+            case '?':
+            default:
+                fprintf(stderr,
+                        "Error: unknown parameter: %s\n",
+                        sub_argv[optind - 1]
                     );
                 goto error;
             }
-            continue;
         }
 
-        /* wait for LDAP replication */
-        if (!strcmp(argv[i], "--check-replication")) {
-            flags->check_replication = true;
-            continue;
+        if (optind < sub_argc) {
+            fprintf(stderr,
+                    "Error: unknown parameter: %s\n",
+                    sub_argv[optind]
+                );
+            goto error;
         }
-
-        /* Display Verbose Messages */
-        if (!strcmp(argv[i], "--verbose")) {
-            do_verbose();
-            continue;
-        }
-
-        /* Unrecognized */
-        fprintf(stderr, "Error: unknown parameter: %s\n", argv[i]);
-        goto error;
     }
 
     /* make --old-account-password and --user-creds-only mutually
