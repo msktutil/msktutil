@@ -231,6 +231,17 @@ attribute.  Generally requires administrator credentials.
 Sets the account's description attribute to the given text (or removes if text
 is '').  Generally requires administrator credentials.
 .TP
+--os-name[=<name>]
+Sets the operatingSystem attribute to <name>, or to the local OS's name if
+<name> is omitted: read from /etc/os-release's NAME field if that file exists,
+else from uname(2)'s sysname.  Only valid for a machine account, and requires
+--user-creds-only: a machine account's own credentials can never write this
+attribute.  Only valid with create, update, auto-update, or pre-create mode.
+.TP
+--os-version[=<version>]
+Sets the operatingSystemVersion attribute; same rules and defaulting
+(/etc/os-release's VERSION_ID, else uname(2)'s release) as --os-name.
+.TP
 --disable-delegation
 Disables the account from being trusted for delegation.  This modifies the
 userAccountControl attribute.  Generally requires administrator credentials.

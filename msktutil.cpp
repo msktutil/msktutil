@@ -499,6 +499,21 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
     ldap_get_base_dn(flags);
     get_default_ou(flags);
 
+    /* --os-name/--os-version given with no value: auto-derive now.
+     * Already validated in main() (machine account, --user-creds-only)
+     * before execute()/finalize_exec() is ever reached. */
+    if ((flags->set_os_name && flags->os_name.empty()) ||
+        (flags->set_os_version && flags->os_version.empty())) {
+        std::string name, version;
+        get_default_os_info(name, version);
+        if (flags->set_os_name && flags->os_name.empty()) {
+            flags->os_name = name;
+        }
+        if (flags->set_os_version && flags->os_version.empty()) {
+            flags->os_version = version;
+        }
+    }
+
     return 0;
 }
 
@@ -679,6 +694,16 @@ void do_help()
     fprintf(stdout, "  --disable-delegation   Set the account to not be trusted for\n");
     fprintf(stdout, "                         delegation.\n");
     fprintf(stdout, "  --description <text>   Sets the description field on the account.\n");
+    fprintf(stdout, "  --os-name[=<name>]\n");
+    fprintf(stdout, "                         Sets the operatingSystem attribute to <name>, or\n");
+    fprintf(stdout, "                         to the local OS's name if omitted (read from\n");
+    fprintf(stdout, "                         /etc/os-release if present, else uname(2)). Only\n");
+    fprintf(stdout, "                         valid for a machine account, and only together\n");
+    fprintf(stdout, "                         with --user-creds-only: a machine account's own\n");
+    fprintf(stdout, "                         credentials can never write this attribute.\n");
+    fprintf(stdout, "  --os-version[=<version>]\n");
+    fprintf(stdout, "                         Sets operatingSystemVersion; same rules as\n");
+    fprintf(stdout, "                         --os-name.\n");
     fprintf(stdout, "  --dont-expire-password Disables password expiration for the account.\n");
     fprintf(stdout, "  --dont-update-dnshostname\n");
     fprintf(stdout, "                         Do not update dNSHostName attribute.\n");
@@ -1031,6 +1056,8 @@ enum {
     OPT_COMPUTER_NAME,
     OPT_UPN,
     OPT_DESCRIPTION,
+    OPT_OS_NAME,
+    OPT_OS_VERSION,
     OPT_SERVER,
     OPT_SERVER_BEHIND_NAT,
     OPT_REALM,
@@ -1073,6 +1100,8 @@ static const struct option long_opts[] = {
     {"keytab",                  required_argument, NULL, 'k'},
     {"base",                    required_argument, NULL, 'b'},
     {"description",             required_argument, NULL, OPT_DESCRIPTION},
+    {"os-name",                 optional_argument, NULL, OPT_OS_NAME},
+    {"os-version",              optional_argument, NULL, OPT_OS_VERSION},
     {"server",                  required_argument, NULL, OPT_SERVER},
     {"server-behind-nat",       no_argument,       NULL, OPT_SERVER_BEHIND_NAT},
     {"realm",                   required_argument, NULL, OPT_REALM},
@@ -1233,6 +1262,24 @@ int main(int argc, char *argv [])
             case OPT_DESCRIPTION:
                 flags->description = optarg;
                 break;
+            case OPT_OS_NAME:
+                /* optional_argument only ever takes optarg from the
+                 * same argv token, glued via '=' -- unlike
+                 * required_argument, it never consumes a following
+                 * token, so there's no "swallows the next flag"
+                 * ambiguity here. No value given means auto-derive,
+                 * resolved later in finalize_exec(). */
+                flags->set_os_name = true;
+                if (optarg) {
+                    flags->os_name = optarg;
+                }
+                break;
+            case OPT_OS_VERSION:
+                flags->set_os_version = true;
+                if (optarg) {
+                    flags->os_version = optarg;
+                }
+                break;
             case OPT_SERVER:
                 flags->server = optarg;
                 break;
@@ -1348,6 +1395,41 @@ int main(int argc, char *argv [])
         fprintf(stderr,
                 "Error: -h/--hostname can only be used with a "
                 "machine account, not --use-service-account\n");
+        goto error;
+    }
+
+    /* Only create/update/auto-update/pre-create ever reach the
+     * attribute-write path these flags feed (ldap_check_account_strings(),
+     * called from ldap_create_account()/ldap_check_account()) -- reject
+     * explicitly elsewhere instead of silently doing nothing. */
+    if ((flags->set_os_name || flags->set_os_version) &&
+        exec->mode != MODE_CREATE && exec->mode != MODE_UPDATE &&
+        exec->mode != MODE_AUTO_UPDATE && exec->mode != MODE_PRECREATE) {
+        fprintf(stderr,
+                "Error: --os-name/--os-version can only be used with "
+                "create, update, auto-update, or pre-create mode\n");
+        goto error;
+    }
+
+    /* Not a legal attribute on a service account at all (systemMayContain
+     * on "computer" only). */
+    if ((flags->set_os_name || flags->set_os_version) &&
+        flags->use_service_account) {
+        fprintf(stderr,
+                "Error: --os-name/--os-version can only be used with a "
+                "machine account, not --use-service-account\n");
+        goto error;
+    }
+
+    /* A machine account's own credentials can never write these
+     * attributes -- reject up front rather than fail late with a
+     * confusing "Insufficient access". */
+    if ((flags->set_os_name || flags->set_os_version) &&
+        !flags->user_creds_only) {
+        fprintf(stderr,
+                "Error: --os-name/--os-version require "
+                "--user-creds-only: a machine account's own "
+                "credentials can never write these attributes\n");
         goto error;
     }
 
@@ -1472,6 +1554,8 @@ msktutil_flags::msktutil_flags() :
     password_from_cmdline(false),
     ldap(NULL),
     set_userPrincipalName(false),
+    set_os_name(false),
+    set_os_version(false),
     no_reverse_lookups(false),
     no_canonical_name(false),
     server_behind_nat(false),

@@ -270,6 +270,15 @@ Unreleased
   behavior, including requiring --account-name. "create"/
   "pre-create" are unaffected -- no account-shaped keytab entry can
   exist yet there (#210)
+- Improvement: add --os-name/--os-version (create/update/auto-update/
+  pre-create) to set a machine account's operatingSystem/
+  operatingSystemVersion attributes, defaulting to the local OS's own
+  name/version (/etc/os-release, falling back to uname(2)) when no
+  value is given. Requires --user-creds-only: a machine account's own
+  credentials can never write these attributes under any default AD
+  ACL (confirmed by inspecting a real computer object's security
+  descriptor -- there is no ACE for them at all, for any trustee), so
+  this is rejected up front rather than attempted and failed late (#26)
 
 Release 1.2.2
 

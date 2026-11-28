@@ -475,6 +475,17 @@ void ldap_check_account_strings(msktutil_flags *flags)
         ldap_simple_set_attr(dn, "description", flags->description, flags);
     }
 
+    /* --os-name/--os-version: already rejected in main() unless this
+     * is a machine account with --user-creds-only, and finalize_exec()
+     * has already filled in an empty value via get_default_os_info()
+     * if none was given on the command line. */
+    if (flags->set_os_name) {
+        ldap_simple_set_attr(dn, "operatingSystem", flags->os_name, flags);
+    }
+    if (flags->set_os_version) {
+        ldap_simple_set_attr(dn, "operatingSystemVersion", flags->os_version, flags);
+    }
+
     if (flags->set_userPrincipalName) {
         std::string userPrincipalName_string = "";
         std::string upn_found = "";

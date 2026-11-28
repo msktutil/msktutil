@@ -199,6 +199,8 @@ public:
     std::string ldap_ou;
     std::string hostname;
     std::string description;
+    std::string os_name;
+    std::string os_version;
     std::string server;
     std::string realm_name;
     std::string lower_realm_name;
@@ -217,6 +219,8 @@ public:
     std::vector<std::string> ad_principals;
 
     bool set_userPrincipalName;
+    bool set_os_name;
+    bool set_os_version;
     bool no_reverse_lookups;
     bool no_canonical_name;
     bool server_behind_nat;
@@ -289,6 +293,7 @@ extern std::string create_default_machine_password(const std::string &sAMAccount
 extern void ldap_cleanup(msktutil_flags *);
 extern void init_password(msktutil_flags *);
 extern std::string get_default_hostname(bool no_canonical_name = false);
+extern void get_default_os_info(std::string &name, std::string &version);
 extern void get_default_keytab(msktutil_flags *);
 extern bool get_account_name_from_keytab(msktutil_flags *);
 extern std::string get_salt(msktutil_flags *);

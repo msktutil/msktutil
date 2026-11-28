@@ -42,8 +42,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
 #include <sstream>
 #include <sys/select.h>
+#include <sys/utsname.h>
 
 /* Like connect(2), but gives up after DC_TIMEOUT seconds instead
  * of blocking for the OS default TCP connect timeout. Returns 0 on
@@ -366,4 +368,59 @@ std::string get_short_hostname(msktutil_flags *flags)
 
     VERBOSE("Determined short hostname: %s", short_hostname.c_str());
     return short_hostname;
+}
+
+/* Reads NAME/VERSION_ID from /etc/os-release, the documented
+ * freedesktop.org/systemd os-release format: simple KEY=VALUE lines,
+ * optionally double-quoted. Leaves name/version untouched for whichever
+ * key isn't found or if the file doesn't exist at all. */
+static void read_os_release(std::string &name, std::string &version)
+{
+    std::ifstream in("/etc/os-release");
+    if (!in.is_open()) {
+        return;
+    }
+
+    std::string line;
+    while (std::getline(in, line)) {
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) {
+            continue;
+        }
+        std::string key = line.substr(0, eq);
+        std::string val = line.substr(eq + 1);
+        if (val.size() >= 2 && val[0] == '"' && val[val.size() - 1] == '"') {
+            val = val.substr(1, val.size() - 2);
+        }
+        if (key == "NAME") {
+            name = val;
+        } else if (key == "VERSION_ID") {
+            version = val;
+        }
+    }
+}
+
+/* Default --os-name/--os-version values when given without one: prefer
+ * /etc/os-release's NAME/VERSION_ID over uname(2)'s more generic
+ * sysname/release, falling back to uname(2) per field when the file
+ * is absent or doesn't have that particular key. */
+void get_default_os_info(std::string &name, std::string &version)
+{
+    name.clear();
+    version.clear();
+    read_os_release(name, version);
+
+    if (name.empty() || version.empty()) {
+        struct utsname uts;
+        if (uname(&uts) == 0) {
+            if (name.empty()) {
+                name = uts.sysname;
+            }
+            if (version.empty()) {
+                version = uts.release;
+            }
+        }
+    }
+
+    VERBOSE("Determined OS name/version: %s/%s", name.c_str(), version.c_str());
 }
