@@ -279,6 +279,13 @@ Unreleased
   ACL (confirmed by inspecting a real computer object's security
   descriptor -- there is no ACE for them at all, for any trustee), so
   this is rejected up front rather than attempted and failed late (#26)
+- Improvement: log the account's distinguishedName, objectSid (as its
+  canonical S-1-5-... string), and the resolved host FQDN under
+  --verbose -- fields msktutil already computed or read but never
+  surfaced even in verbose mode. The SID is only logged when an
+  existing account is found via LDAP, not right after creating a new
+  one, since msktutil never re-reads a just-created object's
+  AD-assigned SID back
 
 Release 1.2.2
 

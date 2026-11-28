@@ -88,6 +88,7 @@ public:
 
     void print_diagnostics(const char *msg, int err);
     std::string get_one_val(LDAPMessage *msg, const std::string& name);
+    std::vector<unsigned char> get_one_val_binary(LDAPMessage *msg, const std::string& name);
     int count_entries(LDAPMessage *msg);
     std::vector<std::string> get_all_vals(LDAPMessage *msg, const std::string& name);
     ~LDAPConnection();

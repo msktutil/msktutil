@@ -254,6 +254,26 @@ std::string LDAPConnection::get_one_val(LDAPMessage *mesg,
     return "";
 }
 
+/* For an attribute that's genuinely binary (e.g. objectSid, objectGUID)
+ * rather than incidentally-ASCII text -- returns an empty vector if the
+ * attribute isn't present. Callers should request the name with the
+ * ";binary" transfer option (e.g. "objectSid;binary") for attributes
+ * where that matters. */
+std::vector<unsigned char> LDAPConnection::get_one_val_binary(LDAPMessage *mesg,
+        const std::string& name)
+{
+    MessageVals vals = ldap_get_values_len(m_ldap, mesg, name.c_str());
+    if (vals) {
+        if (vals[0]) {
+            berval *val = vals[0];
+            const unsigned char *data =
+                reinterpret_cast<const unsigned char *>(val->bv_val);
+            return std::vector<unsigned char>(data, data + val->bv_len);
+        }
+    }
+    return std::vector<unsigned char>();
+}
+
 std::vector<std::string> LDAPConnection::get_all_vals(LDAPMessage *mesg,
         const std::string& name)
 {

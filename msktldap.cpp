@@ -609,10 +609,45 @@ bool ldap_fetch_account_principals(msktutil_flags *flags)
     return true;
 }
 
+/* Formats a binary SID (as read from an LDAP objectSid;binary attribute)
+ * into its canonical "S-<revision>-<identifier-authority>-<sub-authority>..."
+ * string form. Returns "" if the value isn't shaped like a SID. */
+static std::string sid_to_string(const std::vector<unsigned char> &sid)
+{
+    if (sid.size() < 8) {
+        return "";
+    }
+    const unsigned char *data = &sid[0];
+
+    unsigned int revision = data[0];
+    unsigned int sub_auth_count = data[1];
+    if (sid.size() != 8 + sub_auth_count * 4u) {
+        return "";
+    }
+
+    unsigned long long authority = 0;
+    for (int i = 0; i < 6; ++i) {
+        authority = (authority << 8) | data[2 + i];
+    }
+
+    std::stringstream ss;
+    ss << "S-" << revision << "-" << authority;
+    for (unsigned int i = 0; i < sub_auth_count; ++i) {
+        unsigned int sub_auth =
+            (unsigned int) data[8 + i * 4] |
+            ((unsigned int) data[8 + i * 4 + 1] << 8) |
+            ((unsigned int) data[8 + i * 4 + 2] << 16) |
+            ((unsigned int) data[8 + i * 4 + 3] << 24);
+        ss << "-" << sub_auth;
+    }
+    return ss.str();
+}
+
 bool ldap_check_account(msktutil_flags *flags)
 {
     LDAPMessage *mesg;
     const char *machine_attrs[] = {"distinguishedName",
+                                   "objectSid;binary",
                                    "dNSHostName",
                                    "msDs-supportedEncryptionTypes",
                                    "userAccountControl",
@@ -620,6 +655,7 @@ bool ldap_check_account(msktutil_flags *flags)
                                    "userPrincipalName",
                                    NULL};
     const char *user_attrs[] = {"distinguishedName",
+                                "objectSid;binary",
                                 "msDs-supportedEncryptionTypes",
                                 "userAccountControl",
                                 "servicePrincipalName",
@@ -651,6 +687,13 @@ bool ldap_check_account(msktutil_flags *flags)
     }
     mesg = ldap->first_entry(mesg);
     flags->ad_dn = ldap->get_one_val(mesg, "distinguishedName");
+    VERBOSE("Account DN: %s", flags->ad_dn.c_str());
+
+    std::vector<unsigned char> objectSid =
+        ldap->get_one_val_binary(mesg, "objectSid;binary");
+    if (!objectSid.empty()) {
+        VERBOSE("Account SID: %s", sid_to_string(objectSid).c_str());
+    }
 
     std::string uac = ldap->get_one_val(mesg, "userAccountControl");
     if (!uac.empty()) {
@@ -791,6 +834,7 @@ void ldap_create_account(msktutil_flags *flags)
     flags->ad_dn = sform("cn=%s,%s",
                         flags->sAMAccountName_nodollar.c_str(),
                         flags->ldap_ou.c_str());
+    VERBOSE("Account DN: %s", flags->ad_dn.c_str());
     LDAP_mod mod_attrs;
 
     if (flags->use_service_account) {

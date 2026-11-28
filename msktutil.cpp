@@ -362,6 +362,10 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
         flags->hostname = get_default_hostname(flags->no_canonical_name);
     }
 
+    if (!flags->hostname.empty()) {
+        VERBOSE("Host FQDN: %s", flags->hostname.c_str());
+    }
+
     /* Determine the sAMAccountName, if not set */
     if (flags->sAMAccountName.empty()) {
         if (flags->use_service_account) {
