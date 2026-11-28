@@ -204,6 +204,69 @@ void get_default_keytab(msktutil_flags *flags)
     }
 }
 
+
+/* Derives sAMAccountName/realm_name from the keytab's own first
+ * entry -- mirrors MIT's k5_kt_get_principal(), the function behind
+ * "kinit -i"/KRB5_CLIENT_KTNAME. Keeping the keytab free of stale/
+ * orphaned entries that could occupy that first slot is the
+ * administrator's job, not something this scan defends against.
+ *
+ * Reads the two fields directly from the parsed krb5_principal's own
+ * component/realm, never by splitting its formatted "name@REALM"
+ * string (see the KRB5_NT_PRINCIPAL check below for why).
+ *
+ * Returns false (flags left untouched) if no readable keytab exists,
+ * if it has no entries at all, or if the first entry isn't usable as
+ * an account name -- the caller is expected to then fall through to
+ * today's existing hard error. */
+bool get_account_name_from_keytab(msktutil_flags *flags)
+{
+    if (access(flags->keytab_file.c_str(), R_OK) != 0) {
+        return false;
+    }
+
+    KRB5Keytab keytab(flags->keytab_readname);
+    KRB5Keytab::cursor cursor(keytab);
+
+    if (!cursor.next()) {
+        return false;
+    }
+
+    krb5_principal princ = cursor.principal().get();
+
+    /* Only a plain KRB5_NT_PRINCIPAL's component is a real
+     * sAMAccountName. Refuse any other principal type rather than
+     * accept a value of the wrong kind; same fall-through-to-the-
+     * existing-error posture as the other early-exit checks here. */
+#ifdef HEIMDAL
+    if (krb5_principal_get_type(g_context, princ) != KRB5_NT_PRINCIPAL) {
+        return false;
+    }
+    const char *comp = krb5_principal_get_comp_string(g_context, princ, 0);
+    if (comp == NULL) {
+        return false;
+    }
+    flags->sAMAccountName = std::string(comp);
+    flags->realm_name = std::string(
+        krb5_principal_get_realm(g_context, princ));
+#else
+    if (krb5_princ_type(g_context, princ) != KRB5_NT_PRINCIPAL) {
+        return false;
+    }
+    if (krb5_princ_size(g_context, princ) < 1) {
+        return false;
+    }
+    krb5_data *comp = krb5_princ_component(g_context, princ, 0);
+    flags->sAMAccountName = std::string(comp->data, comp->length);
+    krb5_data *realm = krb5_princ_realm(g_context, princ);
+    flags->realm_name = std::string(realm->data, realm->length);
+#endif
+
+    VERBOSE("Determined account name and realm from keytab: %s@%s",
+            flags->sAMAccountName.c_str(), flags->realm_name.c_str());
+    return true;
+}
+
 /* Salt creation -- see windows-salt.txt */
 std::string get_salt(msktutil_flags *flags)
 {

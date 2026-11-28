@@ -290,6 +290,7 @@ extern void ldap_cleanup(msktutil_flags *);
 extern void init_password(msktutil_flags *);
 extern std::string get_default_hostname(bool no_canonical_name = false);
 extern void get_default_keytab(msktutil_flags *);
+extern bool get_account_name_from_keytab(msktutil_flags *);
 extern std::string get_salt(msktutil_flags *);
 extern void get_default_ou(msktutil_flags *);
 extern unsigned int unsupported_ms_kerb_enctypes(unsigned int ms_enctypes);

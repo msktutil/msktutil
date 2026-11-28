@@ -261,6 +261,15 @@ Unreleased
   hyphen. On a platform whose libc doesn't provide getopt_long
   (e.g. HP-UX), fall back to a vendored copy of ya_getopt
   (https://github.com/kubo/ya_getopt)
+- Improvement: in "update"/"auto-update" mode with
+  --use-service-account, --account-name is no longer required if
+  both it and --realm are omitted -- both are now determined from
+  the keytab's own first entry instead, mirroring the same entry
+  "kinit -i"/KRB5_CLIENT_KTNAME would use. Supplying --account-name
+  or --realm (either one) disables this and keeps today's exact
+  behavior, including requiring --account-name. "create"/
+  "pre-create" are unaffected -- no account-shaped keytab entry can
+  exist yet there (#210)
 
 Release 1.2.2
 

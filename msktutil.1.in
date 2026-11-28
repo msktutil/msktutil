@@ -121,8 +121,18 @@ same first hostname component (e.g. foo.site1.example.com vs foo.site2.example.c
 --computer-name explicitly.
 .TP
 --account-name <name>
-An alias for --computer-name that can be used when operating on service accounts.  Note that a '$' 
+An alias for --computer-name that can be used when operating on service accounts.  Note that a '$'
 will not be automatically appended to the SAM Account Name when using service accounts.
+In
+.B update
+or
+.B auto-update
+mode with --use-service-account, if both --account-name and --realm are omitted, @PACKAGE_NAME@
+determines the account name and realm from the first entry found in the existing keytab, instead of
+requiring --account-name.  This mirrors the same keytab entry "kinit -i" would use.  Supplying
+either --account-name or --realm (either one) disables this and requires the usual explicit
+--account-name.  Keeping the keytab free of stale or orphaned entries that could occupy that first
+slot is the administrator's responsibility; no disambiguation among multiple entries is attempted.
 .TP
 --old-account-password <password>
 Use supplied account password for authentication.  This is useful if the keytab does not yet exist 

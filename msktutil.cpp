@@ -284,6 +284,24 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
 {
     int ret;
 
+    /* get_default_keytab() only resolves keytab_readname and
+     * keytab_writename from flags->keytab_file -- independent of
+     * realm/server resolution below, so it's safe to do this first.
+     * The account-name-from-keytab scan right after it needs
+     * keytab_readname resolved before it can open anything. */
+    get_default_keytab(flags);
+
+    /* For a service account given neither --account-name nor
+     * --realm, derive both atomically from the keytab's own first
+     * entry, before the default-realm fallback below ever runs --
+     * an explicit --account-name or --realm (either one) always
+     * wins outright and skips this scan entirely, same as today. */
+    if (flags->use_service_account && flags->sAMAccountName.empty() &&
+        flags->realm_name.empty() &&
+        (exec->mode == MODE_UPDATE || exec->mode == MODE_AUTO_UPDATE)) {
+        get_account_name_from_keytab(flags);
+    }
+
     char *temp_realm;
     if (flags->realm_name.empty()) {
         if (krb5_get_default_realm(g_context, &temp_realm)) {
@@ -318,7 +336,6 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
         }
     }
 
-    get_default_keytab(flags);
     signal(SIGINT, catch_int);
     atexit(remove_files_at_exit);
     create_fake_krb5_conf(flags);
@@ -348,10 +365,21 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
     /* Determine the sAMAccountName, if not set */
     if (flags->sAMAccountName.empty()) {
         if (flags->use_service_account) {
-            fprintf(stderr,
-                    "Error: You must supply --account-name "
-                    "when using --use-service-account.\n"
-                );
+            if (exec->mode == MODE_UPDATE ||
+                exec->mode == MODE_AUTO_UPDATE) {
+                fprintf(stderr,
+                        "Error: You must supply --account-name when "
+                        "using --use-service-account, unless both it "
+                        "and --realm are omitted and an existing, "
+                        "readable keytab is given to determine them "
+                        "from.\n"
+                    );
+            } else {
+                fprintf(stderr,
+                        "Error: You must supply --account-name "
+                        "when using --use-service-account.\n"
+                    );
+            }
             exit(1);
         } else {
             flags->sAMAccountName = get_default_samaccountname(flags)  + "$";
@@ -598,7 +626,9 @@ void do_help()
     fprintf(stdout, "                         The default is read from AD (often CN=computers).\n");
     fprintf(stdout, "  --computer-name <name>, --account-name <name>\n");
     fprintf(stdout, "                         Sets the computer account name or service account name\n");
-    fprintf(stdout, "                         to <name>.\n");
+    fprintf(stdout, "                         to <name>. For update/auto-update with\n");
+    fprintf(stdout, "                         --use-service-account, if omitted together with --realm,\n");
+    fprintf(stdout, "                         both are determined from the keytab's own first entry.\n");
     fprintf(stdout, "  --old-account-password <password>\n");
     fprintf(stdout, "                         Use supplied computer account password or service\n");
     fprintf(stdout, "                         account password for authentication.\n");
