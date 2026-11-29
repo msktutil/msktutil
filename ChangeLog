@@ -286,6 +286,9 @@ Unreleased
   existing account is found via LDAP, not right after creating a new
   one, since msktutil never re-reads a just-created object's
   AD-assigned SID back
+- Improvement: add --disable, the counterpart to the existing --enable,
+  to set the UF_ACCOUNT_DISABLE flag in userAccountControl. Mutually
+  exclusive with --enable
 
 Release 1.2.2
 

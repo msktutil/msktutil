@@ -693,7 +693,10 @@ void do_help()
     fprintf(stdout, "Object type/attribute-setting options:\n");
     fprintf(stdout, "  --use-service-account  Create and maintain service account instead of\n");
     fprintf(stdout, "                         machine account.\n");
-    fprintf(stdout, "  --enable               Enable the account.\n");
+    fprintf(stdout, "  --enable               Enable the account. Mutually exclusive with\n");
+    fprintf(stdout, "                         --disable.\n");
+    fprintf(stdout, "  --disable              Disable the account. Mutually exclusive with\n");
+    fprintf(stdout, "                         --enable.\n");
     fprintf(stdout, "  --delegation           Set the account to be trusted for delegation.\n");
     fprintf(stdout, "  --disable-delegation   Set the account to not be trusted for\n");
     fprintf(stdout, "                         delegation.\n");
@@ -1049,6 +1052,7 @@ enum {
     OPT_ENCTYPES,
     OPT_ALLOW_WEAK_CRYPTO,
     OPT_ENABLE,
+    OPT_DISABLE,
     OPT_NO_PAC,
     OPT_DISABLE_NO_PAC,
     OPT_USE_SERVICE_ACCOUNT,
@@ -1090,6 +1094,7 @@ static const struct option long_opts[] = {
     {"enctypes",                required_argument, NULL, OPT_ENCTYPES},
     {"allow-weak-crypto",       no_argument,       NULL, OPT_ALLOW_WEAK_CRYPTO},
     {"enable",                  no_argument,       NULL, OPT_ENABLE},
+    {"disable",                 no_argument,       NULL, OPT_DISABLE},
     {"no-pac",                  no_argument,       NULL, OPT_NO_PAC},
     {"disable-no-pac",          no_argument,       NULL, OPT_DISABLE_NO_PAC},
     {"use-service-account",     no_argument,       NULL, OPT_USE_SERVICE_ACCOUNT},
@@ -1223,7 +1228,22 @@ int main(int argc, char *argv [])
                 flags->allow_weak_crypto = true;
                 break;
             case OPT_ENABLE:
+                if (flags->disable_account == VALUE_ON) {
+                    fprintf(stderr,
+                            "Error: --enable and --disable are "
+                            "mutually exclusive\n");
+                    goto error;
+                }
                 flags->disable_account = VALUE_OFF;
+                break;
+            case OPT_DISABLE:
+                if (flags->disable_account == VALUE_OFF) {
+                    fprintf(stderr,
+                            "Error: --enable and --disable are "
+                            "mutually exclusive\n");
+                    goto error;
+                }
+                flags->disable_account = VALUE_ON;
                 break;
             case OPT_NO_PAC:
                 flags->no_pac = VALUE_ON;
