@@ -10,8 +10,6 @@
 #
 #   msktutil --set-samba-secret --use-samba-cmd /path/to/this/script
 #
-#   MSKTUTIL_SAMBA_CMD=/pat/tp/this/script msktutil --set-samba-secret
-#
 
 #
 # Samba workgroup (UPPERCASE)

@@ -1397,8 +1397,7 @@ int main(int argc, char *argv [])
     if (strcmp(flags->samba_cmd.c_str(),DEFAULT_SAMBA_CMD) &&
         !flags->set_samba_secret) {
         fprintf(stderr,
-                "Error: --use-samba-cmd (or MSKTUTIL_SAMBA_CMD "
-                "environment variable) can only be used with "
+                "Error: --use-samba-cmd can only be used with "
                 "--set-samba-secret\n");
         goto error;
     }
@@ -1610,26 +1609,6 @@ msktutil_flags::msktutil_flags() :
     cleanup_days(-1),
     cleanup_enctype(VALUE_IGNORE)
 {
-    /* Check for environment variables as well.  These variables will
-     * be overridden by command line arguments. */
-    if (getenv("MSKTUTIL_KEYTAB")) {
-        keytab_file = getenv("MSKTUTIL_KEYTAB");
-    }
-    if (getenv("MSKTUTIL_NO_PAC")) {
-        no_pac = VALUE_ON;
-    }
-    if (getenv("MSKTUTIL_DELEGATION")) {
-        delegate = VALUE_ON;
-    }
-    if (getenv("MSKTUTIL_LDAP_BASE")) {
-        ldap_ou = getenv("MSKTUTIL_LDAP_BASE");
-    }
-    if (getenv("MSKTUTIL_SERVER")) {
-        server = getenv("MSKTUTIL_SERVER");
-    }
-    if (getenv("MSKTUTIL_SAMBA_CMD")) {
-        samba_cmd = getenv("MSKTUTIL_SAMBA_CMD");
-    }
 }
 
 

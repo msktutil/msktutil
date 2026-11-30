@@ -101,8 +101,7 @@ Enables verbose status messages.  May be specified more then once to get LDAP de
 Specifies an LDAP base OU when creating a new account.  Unless the given string ends with the
 domain's base DN, it is assume to be a relative path: For example, specifying '-b OU=Unix'
 for a computer named SERVER in an Active Directory domain example.com would create a computer
-account in the LDAP path: CN=SERVER,OU=Unix,DC=EXAMPLE,DC=COM.  This option can also
-be specified by setting the MSKTUTIL_LDAP_BASE environment variable to the desired value.
+account in the LDAP path: CN=SERVER,OU=Unix,DC=EXAMPLE,DC=COM.
 
 If not specified, the default value is read from AD (and the default there, unless modified by an
 admin, is CN=Computers for machine accounts and CN=Users for service accounts).
@@ -159,8 +158,7 @@ service account has no host identity of its own, so this option is rejected toge
 --use-service-account.
 .TP
 -k, --keytab <file>
-Specifies to use <file> for the keytab.  This option can also be specified by setting the
-MSKTUTIL_KEYTAB environment variable to the name of the desired keytab file.  This keytab is both
+Specifies to use <file> for the keytab.  This keytab is both
 read from, in order to authenticate as the given account, and written to, after updating the
 account password.  Default: /etc/krb5.keytab
 .TP
@@ -175,8 +173,7 @@ servicePrincipalName as a client principal.
 .TP
 --server <server>
 Specifies to use <server> as the domain controller.  This affects both Kerberos and LDAP operations.
-The server can also be specified by setting the MSKTUTIL_SERVER environment variable.  Default:
-looked up in DNS from the realm name.
+Default: looked up in DNS from the realm name.
 .TP
 --server-behind-nat
 When the server is behind a firewall that performs Network Address Translation, KRB-PRIV messages
@@ -223,8 +220,7 @@ from the shell.  Default: "GSS-SPNEGO GSSAPI".
 Create and maintain service accounts instead of machine accounts.
 .TP
 --delegation
-Enables the account to be trusted for delegation.  This option can also be enabled by
-setting the MSKTUTIL_DELEGATION environment variable.  This modifies the userAccountControl
+Enables the account to be trusted for delegation.  This modifies the userAccountControl
 attribute.  Generally requires administrator credentials.
 .TP
 --description <text>
@@ -298,9 +294,7 @@ Enables the usage of DES keys for authentication. This is equivalent to MIT's kr
 .TP
 --no-pac
 Specifies that service tickets for this account should not contain a PAC.  This modifies
-the userAccountControl attribute.  See Microsoft Knowledge Base article #832575 for details.  This
-option can also be specified by setting the MSKTUTIL_NO_PAC environment variable.  Generally requires
-administrator credentials.
+the userAccountControl attribute.  Generally requires administrator credentials.
 .TP
 -s, --service <principal>
 Specifies a service principal to add to the account (and thus keytab, if appropriate).  The service is of
@@ -493,25 +487,6 @@ to select only that encryption type.
 .fi
 .PP
 Deletes all entries older than 10 days, keeping at least the last entry.
-.SH ENVIRONMENT
-.TP
-MSKTUTIL_LDAP_BASE
-Specifies a relative LDAP base when creating a new account (see --base),
-.TP
-MSKTUTIL_KEYTAB
-  Specifies the keytab. Default: /etc/krb5.keytab (see --keytab),
-.TP
-MSKTUTIL_SERVER
-Specifies the domain controller (see --server).
-.TP
-MSKTUTIL_DELEGATION
-Enables the account to be trusted for delegation (see --delegation).
-.TP
-MSKTUTIL_NO_PAC
-Specifies that service tickets for this account should not contain a PAC (see --no-pac).
-.TP
-MSKTUTIL_SAMBA_CMD
-Specifies the command to be used to locally set the machine account password in Samba's  secrets.tdb.
 .SH AUTHORS
 (C) 2004-2006 Dan Perry <dperry at pppl.gov>
 .PP

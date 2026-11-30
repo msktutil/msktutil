@@ -289,6 +289,14 @@ Unreleased
 - Improvement: add --disable, the counterpart to the existing --enable,
   to set the UF_ACCOUNT_DISABLE flag in userAccountControl. Mutually
   exclusive with --enable
+- Behavior change: drop all six MSKTUTIL_* environment variables
+  (MSKTUTIL_KEYTAB, MSKTUTIL_LDAP_BASE, MSKTUTIL_SERVER,
+  MSKTUTIL_DELEGATION, MSKTUTIL_NO_PAC, MSKTUTIL_SAMBA_CMD) -- the
+  equivalent command-line option (-k/--keytab, -b/--base, --server,
+  --delegation, --no-pac, --use-samba-cmd) always took precedence over
+  them anyway, and neither Samba's "net ads join" nor adcli, the two
+  comparable tools, support anything like this. Use the command-line
+  option directly instead
 
 Release 1.2.2
 
