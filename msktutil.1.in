@@ -64,8 +64,8 @@ is rotated regularly.
 .TP
 .B pre-create
 Pre-create (or update) a machine account for the given host with default password.  Does not use or
-update local keytab.  Requires -h or --computer-name argument.  Implies --user-creds-only.  Generally
-requires administrator credentials.
+update local keytab.  Requires -h or --computer-name argument.  Implies --user-creds-only, since
+pre-creating an account generally requires administrator credentials.
 .TP
 .B flush
 Resets the current account name's keytab entries and servicePrincipalName attribute in Active
@@ -88,10 +88,10 @@ Resets the current machine account's password to the default.
 .SS COMMON OPTIONS
 .TP
 -v, --version
-Displays version information
+Displays version information.
 .TP
 --help
-Displays a help message
+Displays a help message.
 .TP
 --verbose
 Enables verbose status messages.  May be specified more then once to get LDAP debugging.
@@ -134,9 +134,9 @@ either --account-name or --realm (either one) disables this and requires the usu
 slot is the administrator's responsibility; no disambiguation among multiple entries is attempted.
 .TP
 --old-account-password <password>
-Use supplied account password for authentication.  This is useful if the keytab does not yet exist 
+Use supplied account password for authentication.  This is useful if the keytab does not yet exist
 but the password of the computer account is known.  This password will be changed by @PACKAGE_NAME@ in order
-to create or update the keytab
+to create or update the keytab.
 .TP
 --password <new_password>
 Specify the new account password instead of generating a random one. Consider the password policy settings
@@ -146,7 +146,7 @@ when defining the string.
 Do not create a new password. Try to use existing keys when performing keytab updates or the old password
 when creating a new keytab. This is useful for adding new SPNs to a machine or service account. This option
 is only available in update or create mode. In create mode the old password needs to be specified
-with --old-account-password
+with --old-account-password.
 .TP
 -h, --hostname <fqdn>
 Overrides the current hostname with <fqdn>, which is expected to be a fully-qualified domain name
@@ -213,7 +213,7 @@ Number of <days> when @PACKAGE_NAME@ auto-update will change the account passwor
 A space-separated list of candidate SASL mechanisms to use when performing the LDAP bind.  The first mechanism in
 the list that is supported by both the client (the host running @PACKAGE_NAME@) and the server (Active Directory)
 will be used. If providing more than one candidate mechanism, make sure to quote the list to protect the whitespace
-from the shell.  Default: "GSS-SPNEGO GSSAPI".
+from the shell.  Default: "GSS-SPNEGO GSSAPI"
 .SS OBJECT TYPE/ATTRIBUTE-SETTING OPTIONS
 .TP
 --use-service-account
@@ -230,9 +230,10 @@ is '').  Generally requires administrator credentials.
 --os-name[=<name>]
 Sets the operatingSystem attribute to <name>, or to the local OS's name if
 <name> is omitted: read from /etc/os-release's NAME field if that file exists,
-else from uname(2)'s sysname.  Only valid for a machine account, and requires
---user-creds-only: a machine account's own credentials can never write this
-attribute.  Only valid with create, update, auto-update, or pre-create mode.
+else from uname(2)'s sysname.  Only valid for a machine account, and only
+valid together with --user-creds-only: a machine account's own credentials
+can never write this attribute.  Only valid with create, update, auto-update,
+or pre-create mode.
 .TP
 --os-version[=<version>]
 Sets the operatingSystemVersion attribute; same rules and defaulting
@@ -255,9 +256,9 @@ want to set this flag.  Generally requires administrator credentials.
 Unsets the DONT_EXPIRE_PASSWORD flag in the userAccountControl attribute.  Generally requires
 administrator credentials.
 .TP
---dont-update-dnshostname 
+--dont-update-dnshostname
 Do not update dnsHostName attribute. In some AD installations modification of this attribute
-is not allowed (unless using administrator credentials), using this option will avoid constraint 
+is not allowed (unless using administrator credentials), using this option will avoid constraint
 violation warning.
 .TP
 --enable
@@ -318,7 +319,7 @@ account that was deleted and recreated under the same name.
 --upn <principal>
 Sets the userPrincipalName attribute of the service account to <principal>; only valid together
 with --use-service-account.  If <principal> has no realm, the default realm is appended.  Can be
-used in addition to sAMAccountName for kinit.  Requires administrator privileges.
+used in addition to sAMAccountName for kinit.  Generally requires administrator credentials.
 .TP
 --set-samba-secret
 Use Samba's net changesecretpw command to locally set the machine account password in Samba's secrets.tdb.
@@ -326,7 +327,7 @@ $PATH need to include Samba's net command.  Samba needs to be configured appropr
 .TP
 --use-samba-cmd <command>
 Use supplied command instead of Samba's net changesecretpw command. command will be supplied machine account
-password on standard input and shall return 0 exit code on success. 
+password on standard input and shall return 0 exit code on success.
 .TP
 --check-replication
 Wait until the password change is reflected in LDAP.  By default, msktutil exits once a password update is
