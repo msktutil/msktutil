@@ -137,14 +137,17 @@ void catch_int(int)
  * error listing the accepted names and returns -1. */
 int parse_enctype(const std::string &value)
 {
-    krb5_enctype enctype;
+    /* int, not krb5_enctype: needs to hold the -1 sentinel, which
+     * Heimdal's krb5_enctype (an actual enum, unlike MIT's plain int
+     * typedef) can't be assigned without a cast. */
+    int enctype;
     try {
         enctype = name_to_enctype(value);
     } catch (KRB5Exception &) {
         enctype = -1;
     }
 
-    if (enctype == -1 || !ad_bit_for_enctype(enctype)) {
+    if (enctype == -1 || !ad_bit_for_enctype(static_cast<krb5_enctype>(enctype))) {
         fprintf(stderr,
                 "Error: enctype %s not supported. "
                 "Supported enctype strings are:\n", value.c_str()
@@ -177,7 +180,7 @@ bool set_supportedEncryptionTypes(msktutil_flags *flags, const std::string &valu
         if (enctype < 0) {
             return false;
         }
-        bitmask |= ad_bit_for_enctype(enctype);
+        bitmask |= ad_bit_for_enctype(static_cast<krb5_enctype>(enctype));
 
         if (comma == std::string::npos) {
             break;

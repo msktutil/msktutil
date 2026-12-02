@@ -302,6 +302,9 @@ Unreleased
   aes256-cts-hmac-sha384-192) on Heimdal; configure.ac only probed for
   MIT krb5's ENCTYPE_* spelling, which Heimdal doesn't provide for
   these two (unlike the two older SHA1-96 variants)
+- Bugfix: fix the Heimdal build, broken because krb5_enctype is a
+  real C enum there (unlike MIT's plain int typedef), requiring an
+  explicit cast at 4 call sites
 
 Release 1.2.2
 

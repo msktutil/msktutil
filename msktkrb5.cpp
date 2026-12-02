@@ -758,7 +758,7 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
     } else {
         for(size_t i = 0; i < enc_types.size(); ++i) {
             VERBOSE("  Adding entry of enctype %s",
-                    describe_enctype(enc_types[i]).c_str());
+                    describe_enctype(static_cast<krb5_enctype>(enc_types[i])).c_str());
             keytab.addEntry(princ, flags->kvno,
                             static_cast<krb5_enctype>(enc_types[i]),
                             password, salt);
