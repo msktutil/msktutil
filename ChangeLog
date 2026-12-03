@@ -314,6 +314,16 @@ Unreleased
   to be prompted for the value (or read it from stdin, if not a
   terminal) instead of passing it on the command line, where other
   users on the same system could read it
+- Bugfix: --use-service-account's default keytab, when -k/--keytab was
+  not given, was always resolved the same way as for a machine
+  account; on MIT krb5, "kinit -i" uses a different, per-user default
+  client keytab for this kind of non-root identity, so
+  --use-service-account now does too
+- Behavior change: --use-service-account now requires -k/--keytab to
+  be given explicitly on Heimdal, instead of silently falling back to
+  the machine account's default keytab; Heimdal has no public API
+  equivalent to MIT's per-user default client keytab to fall back on
+  instead
 
 Release 1.2.2
 

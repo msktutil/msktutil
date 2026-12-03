@@ -156,12 +156,31 @@ void get_default_keytab(msktutil_flags *flags)
     if (flags->keytab_file.empty()) {
         /* Only set the field to a default if it's empty */
 
-        krb5_error_code ret = krb5_kt_default_name(g_context,
-                                                   keytab_name,
-                                                   MAX_KEYTAB_NAME_LEN);
-        if (ret) {
-            throw KRB5Exception("krb5_kt_default_name (get_default_keytab)",
-                                ret);
+        krb5_error_code ret;
+#ifndef HEIMDAL
+        if (flags->use_service_account) {
+            krb5_keytab client_kt;
+            ret = krb5_kt_client_default(g_context, &client_kt);
+            if (ret) {
+                throw KRB5Exception("krb5_kt_client_default "
+                                    "(get_default_keytab)", ret);
+            }
+            ret = krb5_kt_get_name(g_context, client_kt, keytab_name,
+                                   MAX_KEYTAB_NAME_LEN);
+            krb5_kt_close(g_context, client_kt);
+            if (ret) {
+                throw KRB5Exception("krb5_kt_get_name (get_default_keytab)",
+                                    ret);
+            }
+        } else
+#endif
+        {
+            ret = krb5_kt_default_name(g_context, keytab_name,
+                                       MAX_KEYTAB_NAME_LEN);
+            if (ret) {
+                throw KRB5Exception("krb5_kt_default_name "
+                                    "(get_default_keytab)", ret);
+            }
         }
         flags->keytab_readname = std::string(keytab_name);
 

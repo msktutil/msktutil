@@ -1454,6 +1454,18 @@ int main(int argc, char *argv [])
         goto error;
     }
 
+#ifdef HEIMDAL
+    /* Heimdal has no public API to resolve the per-user client keytab
+     * get_default_keytab() picks for this on MIT, so there's no way
+     * to find the right keytab without being told explicitly. */
+    if (flags->use_service_account && flags->keytab_file.empty()) {
+        fprintf(stderr,
+                "Error: -k/--keytab is required together with "
+                "--use-service-account on Heimdal\n");
+        goto error;
+    }
+#endif
+
     /* Only create/update/auto-update/pre-create ever reach the
      * attribute-write path these flags feed (ldap_check_account_strings(),
      * called from ldap_create_account()/ldap_check_account()) -- reject
