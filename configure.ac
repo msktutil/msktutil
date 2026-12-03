@@ -326,9 +326,12 @@ fi
 # Check for functions
 AC_CHECK_FUNCS(vasprintf vsnprintf setenv strtoll getopt_long ldap_initialize krb5_get_etype_info krb5_parse_name_flags)
 
-# Check that the AES enctypes are found
+# Check that the AES enctypes are found: MIT krb5 as ENCTYPE_*, Heimdal as ETYPE_*.
 AC_CHECK_DECLS([ENCTYPE_AES256_CTS_HMAC_SHA1_96, ENCTYPE_AES128_CTS_HMAC_SHA1_96,
                 ENCTYPE_AES256_CTS_HMAC_SHA384_192, ENCTYPE_AES128_CTS_HMAC_SHA256_128],
+               [], [], [[#include <krb5.h>]])
+AC_CHECK_DECLS([ETYPE_AES256_CTS_HMAC_SHA1_96, ETYPE_AES128_CTS_HMAC_SHA1_96,
+                ETYPE_AES256_CTS_HMAC_SHA384_192, ETYPE_AES128_CTS_HMAC_SHA256_128],
                [], [], [[#include <krb5.h>]])
 
 AC_CONFIG_FILES([Makefile msktutil.1])
