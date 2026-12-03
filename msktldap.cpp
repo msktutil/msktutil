@@ -37,10 +37,18 @@
 void get_default_ou(msktutil_flags *flags)
 {
     /* If OU was given explicitly, we just need to make sure it's a
-     * valid dn below our base dn.
+     * valid dn below our base dn. DN components are case-insensitive,
+     * and AD's own reported base_dn may not match the case the OU was
+     * typed in, so compare lowercased copies rather than raw bytes --
+     * otherwise a correctly-qualified OU gets the base dn appended a
+     * second time.
      */
     if (!flags->ldap_ou.empty()) {
-        if (!ends_with(flags->ldap_ou, flags->base_dn))
+        std::string ou_lower = flags->ldap_ou;
+        std::string base_lower = flags->base_dn;
+        std::transform(ou_lower.begin(), ou_lower.end(), ou_lower.begin(), ::tolower);
+        std::transform(base_lower.begin(), base_lower.end(), base_lower.begin(), ::tolower);
+        if (!ends_with(ou_lower, base_lower))
             flags->ldap_ou = flags->ldap_ou + "," + flags->base_dn;
         VERBOSE("Using OU: %s", flags->ldap_ou.c_str());
         return;

@@ -305,6 +305,11 @@ Unreleased
 - Bugfix: fix the Heimdal build, broken because krb5_enctype is a
   real C enum there (unlike MIT's plain int typedef), requiring an
   explicit cast at 4 call sites
+- Bugfix: get_default_ou() compared an explicitly given --base against
+  AD's own reported base dn as raw bytes; if the two happened to use
+  different letter casing (legal, since DN components are
+  case-insensitive), the base dn got appended a second time, producing
+  an invalid dn
 
 Release 1.2.2
 
