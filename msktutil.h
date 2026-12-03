@@ -241,8 +241,10 @@ public:
     std::string sAMAccountName_uppercase;
     std::string password;
     bool password_from_cmdline;
+    bool password_from_stdin;
     std::string userPrincipalName;
     std::string old_account_password;
+    bool old_account_password_from_stdin;
     std::string site;
     LDAPConnection* ldap;
     std::string ad_dn;
@@ -323,6 +325,12 @@ public:
 extern std::string create_default_machine_password(const std::string &sAMAccountName);
 extern void ldap_cleanup(msktutil_flags *);
 extern void init_password(msktutil_flags *);
+
+/* Reads a single password from stdin: a prompt (shown on stderr, with
+ * terminal echo suppressed) if stdin is a tty, otherwise just a plain
+ * line read, for scripted use. <prompt> is only ever shown in the
+ * interactive case. */
+extern std::string read_password_stdin(const char *prompt);
 extern std::string get_default_hostname(bool no_canonical_name = false);
 extern void get_default_os_info(std::string &name, std::string &version);
 extern void get_default_keytab(msktutil_flags *);

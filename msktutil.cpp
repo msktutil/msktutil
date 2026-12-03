@@ -653,17 +653,24 @@ void do_help()
     fprintf(stdout, "                         to <name>. For update/auto-update with\n");
     fprintf(stdout, "                         --use-service-account, if omitted together with --realm,\n");
     fprintf(stdout, "                         both are determined from the keytab's own first entry.\n");
-    fprintf(stdout, "  --old-account-password <password>\n");
+    fprintf(stdout, "  --old-account-password <password|->\n");
     fprintf(stdout, "                         Use supplied computer account password or service\n");
-    fprintf(stdout, "                         account password for authentication.\n");
+    fprintf(stdout, "                         account password for authentication. Use \"-\" to be\n");
+    fprintf(stdout, "                         prompted (or, if stdin isn't a terminal, read a line\n");
+    fprintf(stdout, "                         from stdin) instead of passing it on the command line,\n");
+    fprintf(stdout, "                         where other users could read it.\n");
     fprintf(stdout, "                         This option is mutually exclusive with --user-creds-only.\n");
     fprintf(stdout, "  -h, --hostname <fqdn>  Use <fqdn> as current hostname, used verbatim.\n");
     fprintf(stdout, "                         Only valid for a machine account; a service\n");
     fprintf(stdout, "                         account has no host identity of its own.\n");
-    fprintf(stdout, "  --password <new_password>\n");
+    fprintf(stdout, "  --password <new_password|->\n");
     fprintf(stdout, "                         Specify the new account password instead of generating\n");
     fprintf(stdout, "                         a random one. Consider the password policy settings when\n");
-    fprintf(stdout, "                         defining the string.\n");
+    fprintf(stdout, "                         defining the string. Use \"-\" to be prompted (or, if\n");
+    fprintf(stdout, "                         stdin isn't a terminal, read a line from stdin) instead\n");
+    fprintf(stdout, "                         of passing it on the command line, where other users\n");
+    fprintf(stdout, "                         could read it. If both this and --old-account-password\n");
+    fprintf(stdout, "                         use \"-\", the old password is read first.\n");
     fprintf(stdout, "  --dont-change-password Do not create a new password. Try to use existing keys\n");
     fprintf(stdout, "                         when performing keytab updates (update and create mode only).\n");
     fprintf(stdout, "  -k, --keytab <file>    Use <file> for the keytab (both read and write).\n");
@@ -897,7 +904,7 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
                 if (flags->dont_change_password) {
                     fprintf(stderr,
                             " Please provide a password with "
-                            "--old-account-password <password>");
+                            "--old-account-password <password|->");
                 }
                 fprintf(stderr, "\n");
                 exit(1);
@@ -1224,11 +1231,19 @@ int main(int argc, char *argv [])
                 flags->no_canonical_name = true;
                 break;
             case OPT_OLD_ACCOUNT_PASSWORD:
-                flags->old_account_password = optarg;
+                if (strcmp(optarg, "-") == 0) {
+                    flags->old_account_password_from_stdin = true;
+                } else {
+                    flags->old_account_password = optarg;
+                }
                 break;
             case OPT_PASSWORD:
                 flags->password_from_cmdline = true;
-                flags->password = optarg;
+                if (strcmp(optarg, "-") == 0) {
+                    flags->password_from_stdin = true;
+                } else {
+                    flags->password = optarg;
+                }
                 break;
             case OPT_DONT_CHANGE_PASSWORD:
                 flags->dont_change_password = true;
@@ -1395,7 +1410,8 @@ int main(int argc, char *argv [])
 
     /* make --old-account-password and --user-creds-only mutually
      * exclusive: */
-    if (strlen(flags->old_account_password.c_str()) &&
+    if ((strlen(flags->old_account_password.c_str()) ||
+         flags->old_account_password_from_stdin) &&
         flags->user_creds_only) {
         fprintf(stderr,
                 "Error: --old-account-password and --user-creds-only "
@@ -1484,9 +1500,11 @@ int main(int argc, char *argv [])
         goto error;
     }
 
-    if (flags->dont_change_password && exec->mode == MODE_CREATE && flags->old_account_password.empty()) {
+    if (flags->dont_change_password && exec->mode == MODE_CREATE &&
+        flags->old_account_password.empty() &&
+        !flags->old_account_password_from_stdin) {
         fprintf(stderr,
-                "Error: --dont-change-password needs --old-account-password <password> in create mode\n"
+                "Error: --dont-change-password needs --old-account-password <password|-> in create mode\n"
             );
         goto error;
     }
@@ -1559,6 +1577,18 @@ int main(int argc, char *argv [])
         flags->user_creds_only = true;
     }
 
+    /* Read any password(s) requested via "-" from stdin now, in a
+     * fixed order (old before new) -- this is what lets both
+     * --old-account-password - and --password - be given together:
+     * each is just one more line read from the same stream, in the
+     * order a human would naturally be prompted for them. */
+    if (flags->old_account_password_from_stdin) {
+        flags->old_account_password = read_password_stdin("Old password: ");
+    }
+    if (flags->password_from_stdin) {
+        flags->password = read_password_stdin("Password: ");
+    }
+
     try {
         return execute(exec, flags);
     } catch (Exception &e) {
@@ -1592,6 +1622,8 @@ Globals::set_supportedEncryptionTypes(char * value)
 msktutil_flags::msktutil_flags() :
     password(),
     password_from_cmdline(false),
+    password_from_stdin(false),
+    old_account_password_from_stdin(false),
     ldap(NULL),
     set_userPrincipalName(false),
     set_os_name(false),

@@ -310,6 +310,10 @@ Unreleased
   different letter casing (legal, since DN components are
   case-insensitive), the base dn got appended a second time, producing
   an invalid dn
+- Improvement: --password and --old-account-password now accept "-"
+  to be prompted for the value (or read it from stdin, if not a
+  terminal) instead of passing it on the command line, where other
+  users on the same system could read it
 
 Release 1.2.2
 

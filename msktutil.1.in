@@ -133,14 +133,17 @@ either --account-name or --realm (either one) disables this and requires the usu
 --account-name.  Keeping the keytab free of stale or orphaned entries that could occupy that first
 slot is the administrator's responsibility; no disambiguation among multiple entries is attempted.
 .TP
---old-account-password <password>
+--old-account-password <password|->
 Use supplied account password for authentication.  This is useful if the keytab does not yet exist
 but the password of the computer account is known.  This password will be changed by @PACKAGE_NAME@ in order
-to create or update the keytab.
+to create or update the keytab.  Use "-" instead of a literal password to be prompted for it (or, if
+standard input is not a terminal, to read it as a single line from standard input), rather than
+exposing it on the command line, where other users on the same system could read it (e.g. via "ps").
 .TP
---password <new_password>
+--password <new_password|->
 Specify the new account password instead of generating a random one. Consider the password policy settings
-when defining the string.
+when defining the string.  Use "-" instead of a literal password, same as --old-account-password above.
+If both options use "-", the old password is read first, then the new one.
 .TP
 --dont-change-password
 Do not create a new password. Try to use existing keys when performing keytab updates or the old password

@@ -30,6 +30,48 @@
  */
 
 #include "msktutil.h"
+#include <iostream>
+#include <termios.h>
+
+
+std::string read_password_stdin(const char *prompt)
+{
+    bool interactive = isatty(STDIN_FILENO);
+
+    struct termios oldt;
+    bool echo_disabled = false;
+    if (interactive) {
+        fputs(prompt, stderr);
+        fflush(stderr);
+
+        if (tcgetattr(STDIN_FILENO, &oldt) == 0) {
+            struct termios newt = oldt;
+            newt.c_lflag &= ~ECHO;
+            echo_disabled = (tcsetattr(STDIN_FILENO, TCSAFLUSH, &newt) == 0);
+        }
+    }
+
+    std::string password;
+    bool ok = (bool) std::getline(std::cin, password);
+
+    if (echo_disabled) {
+        tcsetattr(STDIN_FILENO, TCSAFLUSH, &oldt);
+    }
+    if (interactive) {
+        fputc('\n', stderr);
+    }
+
+    if (!ok) {
+        error_exit("Failed to read password from stdin");
+    }
+
+    /* Strip a trailing \r, in case the input came from a CRLF source. */
+    if (!password.empty() && password[password.size() - 1] == '\r') {
+        password.resize(password.size() - 1);
+    }
+
+    return password;
+}
 
 
 void init_password(msktutil_flags *flags)
