@@ -403,6 +403,20 @@ This information is called PAC and may lead to very large ticket sizes.  Especia
 known to produce failures if that size exceeds the HTTP header size.  If your service does not make use
 of that PAC information (which is true for most Unix/Linux-services) you may just disable it with
 the --no-pac option.
+.SS HEIMDAL
+.PP
+As of Heimdal 7.8.0 and current git master (checked 2026-12), kinit -k picks RC4-HMAC for
+pre-authentication even when the domain controller's PA-ETYPE-INFO2 only advertises AES, causing
+authentication to fail against any domain that has disabled RC4 pre-authentication.  This is a
+Heimdal bug, reported as heimdal/heimdal issue #1469.  Work around it by restricting the account to
+AES-only encryption types, e.g. @PACKAGE_NAME@ update --enctypes aes128-cts-hmac-sha1-96,aes256-cts-hmac-sha1-96.
+.PP
+Also on Heimdal, kinit -k --enterprise (keytab-based authentication to an enterprise
+userPrincipalName, set via --upn) sends the wrong Kerberos name-type on the wire, so Active
+Directory never resolves it and authentication fails with "Client unknown", even though
+@PACKAGE_NAME@ writes both the account's userPrincipalName and the keytab entry correctly.
+Interactive (password-based) kinit --enterprise is not affected.  Reported as heimdal/heimdal
+issue #1470.
 .SH EXAMPLES
 For unprivileged users the most common invocations are:
 .PP
