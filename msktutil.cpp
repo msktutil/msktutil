@@ -1408,17 +1408,6 @@ int main(int argc, char *argv [])
         }
     }
 
-    /* make --old-account-password and --user-creds-only mutually
-     * exclusive: */
-    if ((strlen(flags->old_account_password.c_str()) ||
-         flags->old_account_password_from_stdin) &&
-        flags->user_creds_only) {
-        fprintf(stderr,
-                "Error: --old-account-password and --user-creds-only "
-                "are mutually exclusive\n");
-        goto error;
-    }
-
     /* userPrincipalName is an identity attribute; it has no business
      * being set on a machine account. */
     if (flags->set_userPrincipalName && !flags->use_service_account) {
