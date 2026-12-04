@@ -658,7 +658,6 @@ void do_help()
     fprintf(stdout, "                         prompted (or, if stdin isn't a terminal, read a line\n");
     fprintf(stdout, "                         from stdin) instead of passing it on the command line,\n");
     fprintf(stdout, "                         where other users could read it.\n");
-    fprintf(stdout, "                         This option is mutually exclusive with --user-creds-only.\n");
     fprintf(stdout, "  -h, --hostname <fqdn>  Use <fqdn> as current hostname, used verbatim.\n");
     fprintf(stdout, "                         Only valid for a machine account; a service\n");
     fprintf(stdout, "                         account has no host identity of its own.\n");
@@ -1405,17 +1404,6 @@ int main(int argc, char *argv [])
                 );
             goto error;
         }
-    }
-
-    /* make --old-account-password and --user-creds-only mutually
-     * exclusive: */
-    if ((strlen(flags->old_account_password.c_str()) ||
-         flags->old_account_password_from_stdin) &&
-        flags->user_creds_only) {
-        fprintf(stderr,
-                "Error: --old-account-password and --user-creds-only "
-                "are mutually exclusive\n");
-        goto error;
     }
 
     /* userPrincipalName is an identity attribute; it has no business
