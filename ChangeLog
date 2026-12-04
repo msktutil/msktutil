@@ -324,6 +324,13 @@ Unreleased
   the machine account's default keytab; Heimdal has no public API
   equivalent to MIT's per-user default client keytab to fall back on
   instead
+- Bugfix: --old-account-password and --user-creds-only were rejected
+  as mutually exclusive outright; --user-creds-only only skips using
+  --old-account-password as an authentication credential (it has no
+  effect on using it to derive keytab keys under
+  --dont-change-password, nor on resetting the account's password via
+  the caller's own ticket cache), so there was nothing for the two
+  flags to actually conflict over (#226)
 
 Release 1.2.2
 
