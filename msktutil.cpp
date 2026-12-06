@@ -640,6 +640,12 @@ void do_help()
     fprintf(stdout, "                         the last password change was more than 30 days ago\n");
     fprintf(stdout, "                         (see --auto-update-interval). Useful to run from a daily cron job.\n");
     fprintf(stdout, "\n");
+    fprintf(stdout, "  gmsa-retrieve          Retrieves a group managed service account's (gMSA) current\n");
+    fprintf(stdout, "                         password from Active Directory and writes its derived\n");
+    fprintf(stdout, "                         Kerberos keys to a separate keytab (--gmsa-keytab). Read-only:\n");
+    fprintf(stdout, "                         never modifies the gMSA object itself. Requires --gmsa-name\n");
+    fprintf(stdout, "                         and --gmsa-keytab.\n");
+    fprintf(stdout, "\n");
     fprintf(stdout, "  pre-create             Pre-create a machine account for the given host with\n");
     fprintf(stdout, "                         default password, but do not update local keytab.\n");
     fprintf(stdout, "                         Requires -h or --computer-name argument.\n");
@@ -795,6 +801,13 @@ void do_help()
     fprintf(stdout, "                         Removes entries with given <enctype> (case-insensitive).\n");
     fprintf(stdout, "                         Supported enctype strings on this build are:\n");
     fprintf(stdout, "                         %s\n", supported_enctype_names(25, 50).c_str());
+    fprintf(stdout, "\n");
+    fprintf(stdout, "gmsa-retrieve options:\n");
+    fprintf(stdout, "  --gmsa-name <name>     The gMSA to retrieve.\n");
+    fprintf(stdout, "                         Required.\n");
+    fprintf(stdout, "  --gmsa-keytab <file>   Write the gMSA's derived Kerberos keys to <file>,\n");
+    fprintf(stdout, "                         separate from -k/--keytab, which is only used here\n");
+    fprintf(stdout, "                         to authenticate to AD. Required.\n");
 }
 
 
@@ -845,6 +858,8 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
         VERBOSE("cleanup mode: don't need a new password");
     } else if (exec->mode == MODE_DELETE) {
         VERBOSE("delete mode: don't need a new password");
+    } else if (exec->mode == MODE_GMSA_RETRIEVE) {
+        VERBOSE("gmsa-retrieve mode: never changes our own password");
     } else {
         /* Generate a random password and store it. */
         ret = generate_new_password(flags);
@@ -1055,6 +1070,11 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
                 flags->keytab_writename.c_str());
         cleanup_keytab(flags);
         return 0;
+    } else if (exec->mode == MODE_GMSA_RETRIEVE) {
+        /* CLI parsing/validation only so far -- the actual LDAP read,
+         * decode, and keytab write are not implemented yet. */
+        fprintf(stderr, "Error: gmsa-retrieve mode is not implemented yet\n");
+        return 1;
     }
 
     return 0;
@@ -1109,6 +1129,8 @@ enum {
     OPT_REMOVE_OLD,
     OPT_REMOVE_ENCTYPE,
     OPT_CHECK_REPLICATION,
+    OPT_GMSA_NAME,
+    OPT_GMSA_KEYTAB,
     OPT_VERBOSE
 };
 
@@ -1156,6 +1178,8 @@ static const struct option long_opts[] = {
     {"remove-old",              required_argument, NULL, OPT_REMOVE_OLD},
     {"remove-enctype",          required_argument, NULL, OPT_REMOVE_ENCTYPE},
     {"check-replication",       no_argument,       NULL, OPT_CHECK_REPLICATION},
+    {"gmsa-name",                required_argument, NULL, OPT_GMSA_NAME},
+    {"gmsa-keytab",              required_argument, NULL, OPT_GMSA_KEYTAB},
     {"verbose",                 no_argument,       NULL, OPT_VERBOSE},
     {NULL, 0, NULL, 0}
 };
@@ -1192,6 +1216,8 @@ int main(int argc, char *argv [])
         exec->set_mode(MODE_UPDATE);
     } else if (!strcmp(argv[1], "auto-update")) {
         exec->set_mode(MODE_AUTO_UPDATE);
+    } else if (!strcmp(argv[1], "gmsa-retrieve")) {
+        exec->set_mode(MODE_GMSA_RETRIEVE);
     } else if (!strcmp(argv[1], "pre-create")) {
         exec->set_mode(MODE_PRECREATE);
         flags->user_creds_only = true;
@@ -1388,6 +1414,12 @@ int main(int argc, char *argv [])
             case OPT_CHECK_REPLICATION:
                 flags->check_replication = true;
                 break;
+            case OPT_GMSA_NAME:
+                flags->gmsa_name = optarg;
+                break;
+            case OPT_GMSA_KEYTAB:
+                flags->gmsa_keytab_file = optarg;
+                break;
             case OPT_VERBOSE:
                 do_verbose();
                 break;
@@ -1575,6 +1607,26 @@ int main(int argc, char *argv [])
                     "--remove-enctype\n"
                 );
             goto error;
+    }
+
+    /* --gmsa-name/--gmsa-keytab only mean anything in gmsa-retrieve
+     * mode */
+    if ((!flags->gmsa_name.empty() || !flags->gmsa_keytab_file.empty()) &&
+        exec->mode != MODE_GMSA_RETRIEVE) {
+        fprintf(stderr,
+                "Error: --gmsa-name/--gmsa-keytab can only be used in "
+                "gmsa-retrieve mode\n"
+            );
+        goto error;
+    }
+
+    if (exec->mode == MODE_GMSA_RETRIEVE &&
+        (flags->gmsa_name.empty() || flags->gmsa_keytab_file.empty())) {
+        fprintf(stderr,
+                "Error: gmsa-retrieve mode needs --gmsa-name and "
+                "--gmsa-keytab\n"
+            );
+        goto error;
     }
 
     /* delete mode will only work with admin credentials */

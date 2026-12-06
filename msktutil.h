@@ -211,6 +211,7 @@ enum msktutil_mode {
     MODE_CREATE,
     MODE_UPDATE,
     MODE_AUTO_UPDATE,
+    MODE_GMSA_RETRIEVE,
     MODE_FLUSH,
     MODE_CLEANUP,
     MODE_PRECREATE,
@@ -225,6 +226,9 @@ public:
     std::string keytab_writename;
     std::string keytab_readname;
     std::string keytab_auth_princ;
+    std::string gmsa_name;
+    std::string gmsa_keytab_file;
+    std::string gmsa_keytab_writename;
     std::string ldap_ou;
     std::string hostname;
     std::string description;
