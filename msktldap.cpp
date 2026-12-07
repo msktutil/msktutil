@@ -759,37 +759,33 @@ bool ldap_check_account(msktutil_flags *flags)
 
     /* Save current servicePrincipalName and userPrincipalName
      * attrs */
-    if (ldap->count_entries(mesg) == 1) {
-        mesg = ldap->first_entry(mesg);  /* TODO Why first_entry ??
-                                          * already at first entry! */
-        std::vector<std::string> vals = ldap->get_all_vals(mesg,
-                                                           "servicePrincipalName");
-        for (size_t i = 0; i < vals.size(); ++i) {
-            flags->ad_principals.push_back(normalize_host_spn(vals[i]));
-            VERBOSE("Found servicePrincipalName: %s", vals[i].c_str());
-        }
+    std::vector<std::string> vals = ldap->get_all_vals(mesg,
+                                                       "servicePrincipalName");
+    for (size_t i = 0; i < vals.size(); ++i) {
+        flags->ad_principals.push_back(normalize_host_spn(vals[i]));
+        VERBOSE("Found servicePrincipalName: %s", vals[i].c_str());
+    }
 
-        flags->ad_userPrincipalName = ldap->get_one_val(mesg, "userPrincipalName");
-        if (!flags->ad_userPrincipalName.empty()) {
-            VERBOSE("Found userPrincipalName: %s",
-                    flags->ad_userPrincipalName.c_str());
-        }
+    flags->ad_userPrincipalName = ldap->get_one_val(mesg, "userPrincipalName");
+    if (!flags->ad_userPrincipalName.empty()) {
+        VERBOSE("Found userPrincipalName: %s",
+                flags->ad_userPrincipalName.c_str());
+    }
 
-        if (flags->set_userPrincipalName) {
-            VERBOSE("User principal specified on command line");
-        } else if (!flags->ad_userPrincipalName.empty()) {
-            std::string upn = flags->ad_userPrincipalName;
-            /* Only strip a realm suffix that matches our local realm.
-             * An enterprise UPN's suffix doesn't match the realm, and
-             * must be preserved so add_principal_keytab() can tell it
-             * apart from a classic UPN. */
-            if (is_in_realm(upn, flags)) {
-                size_t pos = upn.rfind('@');
-                upn.erase(pos);
-            }
-            /* update userPrincipalName for salt generation */
-            flags->userPrincipalName = upn;
+    if (flags->set_userPrincipalName) {
+        VERBOSE("User principal specified on command line");
+    } else if (!flags->ad_userPrincipalName.empty()) {
+        std::string upn = flags->ad_userPrincipalName;
+        /* Only strip a realm suffix that matches our local realm.
+         * An enterprise UPN's suffix doesn't match the realm, and
+         * must be preserved so add_principal_keytab() can tell it
+         * apart from a classic UPN. */
+        if (is_in_realm(upn, flags)) {
+            size_t pos = upn.rfind('@');
+            upn.erase(pos);
         }
+        /* update userPrincipalName for salt generation */
+        flags->userPrincipalName = upn;
     }
     ldap_msgfree(mesg);
     ldap_check_account_strings(flags);
