@@ -452,7 +452,6 @@ int ldap_remove_principal(const std::string &principal, msktutil_flags *flags)
 void ldap_check_account_strings(msktutil_flags *flags)
 {
     const std::string &dn = flags->ad_dn;
-    LDAPConnection *ldap = flags->ldap;
 
     if (flags->use_service_account) {
         VERBOSE("Inspecting (and updating) service account attributes");
@@ -488,35 +487,17 @@ void ldap_check_account_strings(msktutil_flags *flags)
     }
 
     if (flags->set_userPrincipalName) {
-        std::string userPrincipalName_string = "";
-        std::string upn_found = "";
-        const char *attrs[] = {"userPrincipalName", NULL};
+        std::string new_userPrincipalName;
         if (flags->userPrincipalName.find("@") != std::string::npos) {
-            userPrincipalName_string = sform("%s",
-                                             flags->userPrincipalName.c_str());
+            new_userPrincipalName = flags->userPrincipalName;
         } else {
-            userPrincipalName_string = sform("%s@%s",
-                                             flags->userPrincipalName.c_str(),
-                                             flags->realm_name.c_str());
+            new_userPrincipalName = sform("%s@%s",
+                                          flags->userPrincipalName.c_str(),
+                                          flags->realm_name.c_str());
         }
-        /* let's see if userPrincipalName is already set to the
-         * desired value in AD... */
-        LDAPMessage *mesg = ldap_get_account_attrs(flags, attrs);
-        if (ldap->count_entries(mesg) == 1) {
-            mesg = ldap->first_entry(mesg);
-            upn_found = ldap->get_one_val(mesg, "userPrincipalName");
-        }
-        ldap_msgfree(mesg);
-        VERBOSE("Found userPrincipalName: %s", upn_found.c_str());
-        VERBOSE("userPrincipalName should be %s",
-                userPrincipalName_string.c_str());
-        if (upn_found.compare(userPrincipalName_string)) {
-            ldap_simple_set_attr(dn,
-                                 "userPrincipalName",
-                                 userPrincipalName_string,
-                                 flags);
-        } else {
-            VERBOSE("Nothing to do");
+        if (flags->ad_userPrincipalName != new_userPrincipalName) {
+            ldap_simple_set_attr(dn, "userPrincipalName",
+                                 new_userPrincipalName, flags);
         }
     }
     ldap_set_supportedEncryptionTypes(dn, flags);
@@ -788,23 +769,26 @@ bool ldap_check_account(msktutil_flags *flags)
             VERBOSE("Found servicePrincipalName: %s", vals[i].c_str());
         }
 
+        flags->ad_userPrincipalName = ldap->get_one_val(mesg, "userPrincipalName");
+        if (!flags->ad_userPrincipalName.empty()) {
+            VERBOSE("Found userPrincipalName: %s",
+                    flags->ad_userPrincipalName.c_str());
+        }
+
         if (flags->set_userPrincipalName) {
             VERBOSE("User principal specified on command line");
-        } else {
-            std::string upn = ldap->get_one_val(mesg, "userPrincipalName");
-            if (!upn.empty()) {
-                VERBOSE("Found userPrincipalName: %s", upn.c_str());
-                /* Only strip a realm suffix that matches our local realm.
-                 * An enterprise UPN's suffix doesn't match the realm, and
-                 * must be preserved so add_principal_keytab() can tell it
-                 * apart from a classic UPN. */
-                if (is_in_realm(upn, flags)) {
-                    size_t pos = upn.rfind('@');
-                    upn.erase(pos);
-                }
-                /* update userPrincipalName for salt generation */
-                flags->userPrincipalName = upn.c_str();
+        } else if (!flags->ad_userPrincipalName.empty()) {
+            std::string upn = flags->ad_userPrincipalName;
+            /* Only strip a realm suffix that matches our local realm.
+             * An enterprise UPN's suffix doesn't match the realm, and
+             * must be preserved so add_principal_keytab() can tell it
+             * apart from a classic UPN. */
+            if (is_in_realm(upn, flags)) {
+                size_t pos = upn.rfind('@');
+                upn.erase(pos);
             }
+            /* update userPrincipalName for salt generation */
+            flags->userPrincipalName = upn;
         }
     }
     ldap_msgfree(mesg);

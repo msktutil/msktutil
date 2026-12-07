@@ -336,6 +336,10 @@ Unreleased
   --dont-change-password, nor on resetting the account's password via
   the caller's own ticket cache), so there was nothing for the two
   flags to actually conflict over (#226)
+- Improvement: userPrincipalName's current AD value, needed to decide
+  whether --upn's desired value actually needs writing, is now read
+  as part of ldap_check_account()'s existing combined attribute
+  fetch instead of a second, dedicated LDAP search
 
 Release 1.2.2
 

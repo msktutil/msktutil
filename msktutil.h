@@ -247,6 +247,7 @@ public:
     LDAPConnection* ldap;
     std::string ad_dn;
     std::string ad_dnsHostName;
+    std::string ad_userPrincipalName;
     std::vector<std::string> ad_principals;
 
     bool set_userPrincipalName;
