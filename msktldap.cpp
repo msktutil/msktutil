@@ -661,6 +661,7 @@ bool ldap_check_account(msktutil_flags *flags)
                                    "userAccountControl",
                                    "servicePrincipalName",
                                    "userPrincipalName",
+                                   "msDS-KeyVersionNumber",
                                    NULL};
     const char *user_attrs[] = {"distinguishedName",
                                 "objectSid;binary",
@@ -669,6 +670,7 @@ bool ldap_check_account(msktutil_flags *flags)
                                 "servicePrincipalName",
                                 "userPrincipalName",
                                 "unicodePwd",
+                                "msDS-KeyVersionNumber",
                                 NULL};
 
     LDAPConnection *ldap = flags->ldap;
@@ -707,6 +709,12 @@ bool ldap_check_account(msktutil_flags *flags)
     if (!uac.empty()) {
         flags->ad_userAccountControl = atoi(uac.c_str());
         VERBOSE("Found userAccountControl: 0x%x", flags->ad_userAccountControl);
+    }
+
+    std::string kvno_str = ldap->get_one_val(mesg, "msDS-KeyVersionNumber");
+    if (!kvno_str.empty()) {
+        flags->ad_kvno = (krb5_kvno) atoi(kvno_str.c_str());
+        VERBOSE("Found kvno: %d", flags->ad_kvno);
     }
 
     /* UF_USE_DES_KEY_ONLY can be set via ADUC independently of

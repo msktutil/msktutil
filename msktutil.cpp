@@ -913,9 +913,9 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
             }
 
         } else {
-            /* We retrieve the kvno _before_ the password change and
-             * increment it. */
-            flags->kvno = ldap_get_kvno(flags);
+            /* ldap_check_account() above already read the kvno AD
+             * has _before_ the password change; increment it. */
+            flags->kvno = flags->ad_kvno;
             if ((flags->auth_type != AUTH_FROM_SUPPLIED_EXPIRED_PASSWORD) &&
                 (!flags->dont_change_password)) {
                 flags->kvno++;
@@ -1655,6 +1655,7 @@ msktutil_flags::msktutil_flags() :
     ad_userAccountControl(0),
     ad_enctypes(VALUE_IGNORE),
     ad_supportedEncryptionTypes(0),
+    ad_kvno(KVNO_FAILURE),
     enctypes(VALUE_IGNORE),
     /* default values we *want* to support */
     supportedEncryptionTypes(DEFAULT_MS_KERB_ENCTYPES),

@@ -271,6 +271,7 @@ public:
     unsigned int ad_userAccountControl; /* value AD has now */
     int ad_enctypes;    /* if msDs-supportedEncryptionTypes in AD */
     unsigned int ad_supportedEncryptionTypes; /* value AD has now */
+    krb5_kvno ad_kvno; /* value AD has now */
     int enctypes;       /* if --enctypes parameter was set */
     unsigned int supportedEncryptionTypes;
 
