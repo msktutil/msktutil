@@ -169,9 +169,7 @@
       MS_KERB_ENCTYPE_AES128_CTC_HMAC_SHA1_96 | \
       MS_KERB_ENCTYPE_AES256_CTS_HMAC_SHA1_96 )
 
-/* Some KVNO Constansts */
 #define KVNO_FAILURE                    -1
-#define KVNO_WIN_2000                   0
 
 #define DEFAULT_SAMBA_CMD "net changesecretpw -f -i"
 

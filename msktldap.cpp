@@ -221,20 +221,13 @@ krb5_kvno ldap_get_kvno(msktutil_flags *flags)
         mesg = flags->ldap->first_entry(mesg);
         std::string kvno_str = flags->ldap->get_one_val(mesg,
                                                         "msDS-KeyVersionNumber");
-        if (!kvno_str.empty())
+        if (!kvno_str.empty()) {
             kvno = (krb5_kvno) atoi(kvno_str.c_str());
-        else {
-            /* This must be a Windows 2000 domain, which does support
-             * have kvno's. */
-            kvno = KVNO_WIN_2000;
-            VERBOSE("Unable to find kvno attribute on domain controller "
-                    "%s - This must be running Windows 2000",
-                    flags->server.c_str());
+            VERBOSE("Found kvno: %d", kvno);
         }
     }
     ldap_msgfree(mesg);
 
-    VERBOSE("Found kvno: %d", kvno);
     return kvno;
 }
 
