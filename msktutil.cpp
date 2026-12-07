@@ -504,7 +504,6 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
         exit(1);
     }
     ldap_get_base_dn(flags);
-    get_default_ou(flags);
 
     /* --os-name/--os-version given with no value: auto-derive now.
      * Already validated in main() (machine account, --user-creds-only)

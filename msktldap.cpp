@@ -813,6 +813,7 @@ bool ldap_check_account(msktutil_flags *flags)
 
 void ldap_create_account(msktutil_flags *flags)
 {
+    get_default_ou(flags);
 
     const char *vals_objectClass[] = {"top",
                                       "person",

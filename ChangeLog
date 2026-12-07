@@ -324,6 +324,11 @@ Unreleased
   the machine account's default keytab; Heimdal has no public API
   equivalent to MIT's per-user default client keytab to fall back on
   instead
+- Improvement: determining the default OU (an LDAP round trip, unless
+  --base was given) now only happens when an account is actually
+  about to be created, instead of unconditionally on every run; no
+  mode other than create/update's/pre-create's account-creation path
+  ever uses the result
 
 Release 1.2.2
 
