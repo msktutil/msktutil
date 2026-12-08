@@ -640,7 +640,7 @@ void do_help()
     fprintf(stdout, "                         the last password change was more than 30 days ago\n");
     fprintf(stdout, "                         (see --auto-update-interval). Useful to run from a daily cron job.\n");
     fprintf(stdout, "\n");
-    fprintf(stdout, "  gmsa-retrieve          Retrieves a group managed service account's (gMSA) current\n");
+    fprintf(stdout, "  gmsa-retrieve          Retrieves a group-managed service account's (gMSA) current\n");
     fprintf(stdout, "                         password from Active Directory and writes its derived\n");
     fprintf(stdout, "                         Kerberos keys to a separate keytab (--gmsa-keytab). Read-only:\n");
     fprintf(stdout, "                         never modifies the gMSA object itself. Requires --gmsa-name\n");
@@ -843,6 +843,40 @@ static int wait_for_new_kvno(msktutil_flags *flags)
                 this_time);
         sleep(5);
     }
+}
+
+
+/* Temporary, for gmsa-retrieve's staged implementation: dumps the raw
+ * msDS-ManagedPassword blob to stderr instead of decoding it. Not
+ * part of the final design -- a later stage replaces this with the
+ * actual decode/derive/keytab-write logic. */
+static std::string base64_encode(const std::vector<unsigned char> &data)
+{
+    static const char table[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    size_t i = 0;
+    for (; i + 2 < data.size(); i += 3) {
+        unsigned int n = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+        out += table[(n >> 18) & 0x3F];
+        out += table[(n >> 12) & 0x3F];
+        out += table[(n >> 6) & 0x3F];
+        out += table[n & 0x3F];
+    }
+    size_t rem = data.size() - i;
+    if (rem == 1) {
+        unsigned int n = data[i] << 16;
+        out += table[(n >> 18) & 0x3F];
+        out += table[(n >> 12) & 0x3F];
+        out += "==";
+    } else if (rem == 2) {
+        unsigned int n = (data[i] << 16) | (data[i + 1] << 8);
+        out += table[(n >> 18) & 0x3F];
+        out += table[(n >> 12) & 0x3F];
+        out += table[(n >> 6) & 0x3F];
+        out += "=";
+    }
+    return out;
 }
 
 
@@ -1071,10 +1105,37 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
         cleanup_keytab(flags);
         return 0;
     } else if (exec->mode == MODE_GMSA_RETRIEVE) {
-        /* CLI parsing/validation only so far -- the actual LDAP read,
-         * decode, and keytab write are not implemented yet. */
-        fprintf(stderr, "Error: gmsa-retrieve mode is not implemented yet\n");
-        return 1;
+        /* Takes over sAMAccountName for the rest of this run --
+         * nothing downstream needs the local identity's name again. */
+        if (flags->gmsa_name[flags->gmsa_name.size() - 1] != '$') {
+            flags->sAMAccountName = flags->gmsa_name + "$";
+        } else {
+            flags->sAMAccountName = flags->gmsa_name;
+        }
+        flags->use_gmsa = true;
+
+        if (!ldap_read_account(flags)) {
+            fprintf(stderr, "Error: The account %s does "
+                            "not exist and cannot be "
+                            "retrieved\n", flags->sAMAccountName.c_str());
+            return 1;
+        }
+
+        if (flags->ad_managed_password_blob.empty()) {
+            fprintf(stderr, "Error: Unable to retrieve msDS-ManagedPassword "
+                            "for %s\n", flags->sAMAccountName.c_str());
+            fprintf(stderr, "       --> Is it actually a group-managed "
+                            "service account?\n");
+            fprintf(stderr, "       --> Do you have enough privileges?\n");
+            return 1;
+        }
+
+        /* Staged implementation: decode/derive/write comes in a
+         * later stage. For now, just prove the query and attribute
+         * extraction work. */
+        fprintf(stderr, "msDS-ManagedPassword (base64): %s\n",
+                base64_encode(flags->ad_managed_password_blob).c_str());
+        return 0;
     }
 
     return 0;
@@ -1713,6 +1774,7 @@ msktutil_flags::msktutil_flags() :
     auth_type(0),
     user_creds_only(false),
     use_service_account(false),
+    use_gmsa(false),
     allow_weak_crypto(false),
     password_expired(false),
     auto_update_interval(30),

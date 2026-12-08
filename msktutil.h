@@ -275,12 +275,15 @@ public:
     int ad_enctypes;    /* if msDs-supportedEncryptionTypes in AD */
     unsigned int ad_supportedEncryptionTypes; /* value AD has now */
     krb5_kvno ad_kvno; /* value AD has now */
+    std::vector<unsigned char> ad_managed_password_blob; /* raw msDS-ManagedPassword, gmsa-retrieve only */
     int enctypes;       /* if --enctypes parameter was set */
     unsigned int supportedEncryptionTypes;
 
     int auth_type;
     bool user_creds_only;
     bool use_service_account;
+    bool use_gmsa; /* internal only, no --use-gmsa CLI flag -- set by
+                    * gmsa-retrieve mode itself */
     bool allow_weak_crypto;
     bool password_expired;
     int auto_update_interval;

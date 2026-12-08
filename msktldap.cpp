@@ -126,7 +126,9 @@ LDAPMessage* ldap_get_account_attrs(const msktutil_flags* flags,
                                     const char **attrs)
 {
     std::string filter = sform("(&(|(objectCategory=Computer)"
-                               "(objectCategory=User))(sAMAccountName=%s))",
+                               "(objectCategory=User)"
+                               "(objectCategory=msDS-GroupManagedServiceAccount))"
+                               "(sAMAccountName=%s))",
                                flags->sAMAccountName.c_str());
     return flags->ldap->search(flags->base_dn,
                                LDAP_SCOPE_SUBTREE,
@@ -138,7 +140,8 @@ LDAPMessage* ldap_get_account_attrs(const msktutil_flags* flags,
                                     const std::string& attr)
 {
     std::string filter = sform("(&(|(objectCategory=Computer)"
-                               "(objectCategory=User))"
+                               "(objectCategory=User)"
+                               "(objectCategory=msDS-GroupManagedServiceAccount))"
                                "(sAMAccountName=%s))",
                                flags->sAMAccountName.c_str());
     return flags->ldap->search(flags->base_dn,
@@ -653,10 +656,23 @@ bool ldap_read_account(msktutil_flags *flags)
                                 "unicodePwd",
                                 "msDS-KeyVersionNumber",
                                 NULL};
+    const char *gmsa_attrs[] = {"distinguishedName",
+                                "objectSid;binary",
+                                "dNSHostName",
+                                "msDs-supportedEncryptionTypes",
+                                "userAccountControl",
+                                "servicePrincipalName",
+                                "msDS-KeyVersionNumber",
+                                "msDS-ManagedPassword;binary",
+                                NULL};
 
     LDAPConnection *ldap = flags->ldap;
 
-    if (flags->use_service_account) {
+    if (flags->use_gmsa) {
+        VERBOSE("Checking that a group-managed service account for %s exists",
+                flags->sAMAccountName.c_str());
+        mesg = ldap_get_account_attrs(flags, gmsa_attrs);
+    } else if (flags->use_service_account) {
         VERBOSE("Checking that a service account for %s exists",
                 flags->sAMAccountName.c_str());
         mesg = ldap_get_account_attrs(flags, user_attrs);
@@ -671,7 +687,9 @@ bool ldap_read_account(msktutil_flags *flags)
     }
 
     /* Account already exists */
-    if (flags->use_service_account) {
+    if (flags->use_gmsa) {
+        VERBOSE("Found group-managed service account");
+    } else if (flags->use_service_account) {
         VERBOSE("Found service account");
     } else {
         VERBOSE("Found computer account");
@@ -696,6 +714,15 @@ bool ldap_read_account(msktutil_flags *flags)
     if (!kvno_str.empty()) {
         flags->ad_kvno = (krb5_kvno) atoi(kvno_str.c_str());
         VERBOSE("Found kvno: %d", flags->ad_kvno);
+    }
+
+    if (flags->use_gmsa) {
+        flags->ad_managed_password_blob =
+            ldap->get_one_val_binary(mesg, "msDS-ManagedPassword;binary");
+        if (!flags->ad_managed_password_blob.empty()) {
+            VERBOSE("Found msDS-ManagedPassword (%lu bytes)",
+                    (unsigned long) flags->ad_managed_password_blob.size());
+        }
     }
 
     /* UF_USE_DES_KEY_ONLY can be set via ADUC independently of
@@ -758,10 +785,12 @@ bool ldap_read_account(msktutil_flags *flags)
                 describe_ms_kerb_enctypes(flags->ad_supportedEncryptionTypes).c_str());
     }
 
-    if (!flags->use_service_account) {
+    if (flags->use_gmsa || !flags->use_service_account) {
         /* Save current dNSHostName */
         flags->ad_dnsHostName = ldap->get_one_val(mesg, "dNSHostName");
-        VERBOSE("Found dNSHostName: %s", flags->ad_dnsHostName.c_str());
+        if (!flags->ad_dnsHostName.empty()) {
+            VERBOSE("Found dNSHostName: %s", flags->ad_dnsHostName.c_str());
+        }
     }
 
     /* Save current servicePrincipalName and userPrincipalName
