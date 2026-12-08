@@ -311,8 +311,24 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
      * keytab_writename from flags->keytab_file -- independent of
      * realm/server resolution below, so it's safe to do this first.
      * The account-name-from-keytab scan right after it needs
-     * keytab_readname resolved before it can open anything. */
+     * keytab_readname resolved before it can open anything. Still
+     * needed under gmsa-retrieve + --user-creds-only, even though
+     * nothing authenticates via it there, so --gmsa-keytab can be
+     * compared against it below. */
     get_default_keytab(flags);
+
+    if (exec->mode == MODE_GMSA_RETRIEVE) {
+        flags->gmsa_keytab_writename = "WRFILE:" + flags->gmsa_keytab_file;
+
+        if (flags->keytab_file == flags->gmsa_keytab_file) {
+            fprintf(stderr,
+                    "Error: --gmsa-keytab must not be the same file as "
+                    "the keytab (%s)\n",
+                    flags->keytab_file.c_str()
+                );
+            exit(1);
+        }
+    }
 
     /* For a service account given neither --account-name nor
      * --realm, derive both atomically from the keytab's own first
@@ -378,10 +394,16 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
                 );
             exit(1);
         }
-    } else if (flags->hostname.empty() && !flags->use_service_account) {
+    } else if (flags->hostname.empty() && !flags->use_service_account &&
+              !(exec->mode == MODE_GMSA_RETRIEVE &&
+                flags->user_creds_only)) {
         /* Canonicalize the hostname if need be. A service account has
          * no host identity of its own and --hostname is rejected for
-         * it above, so flags->hostname has no use left for one. */
+         * it above, so flags->hostname has no use left for one.
+         * gmsa-retrieve's local identity is the same, but only once
+         * --user-creds-only also rules out find_working_creds()'s
+         * keytab-principal-selection path, the only other consumer of
+         * the sAMAccountName default this hostname otherwise feeds. */
         flags->hostname = get_default_hostname(flags->no_canonical_name);
     }
 
@@ -389,68 +411,77 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
         VERBOSE("Host FQDN: %s", flags->hostname.c_str());
     }
 
-    /* Determine the sAMAccountName, if not set */
-    if (flags->sAMAccountName.empty()) {
-        if (flags->use_service_account) {
-            if (exec->mode == MODE_UPDATE ||
-                exec->mode == MODE_AUTO_UPDATE) {
-                fprintf(stderr,
-                        "Error: You must supply --account-name when "
-                        "using --use-service-account, unless both it "
-                        "and --realm are omitted and an existing, "
-                        "readable keytab is given to determine them "
-                        "from.\n"
-                    );
+    /* Determine the sAMAccountName, if not set. gmsa-retrieve under
+     * --user-creds-only needs none of this: execute()'s
+     * MODE_GMSA_RETRIEVE branch overwrites flags->sAMAccountName (and
+     * only that field) unconditionally from flags->gmsa_name, without
+     * ever reading whatever was here first, so it's safe to leave it
+     * (and its _nodollar/_uppercase derivatives) untouched -- and
+     * simpler than threading a throwaway placeholder through several
+     * more derivations that don't matter either. */
+    if (!(exec->mode == MODE_GMSA_RETRIEVE && flags->user_creds_only)) {
+        if (flags->sAMAccountName.empty()) {
+            if (flags->use_service_account) {
+                if (exec->mode == MODE_UPDATE ||
+                    exec->mode == MODE_AUTO_UPDATE) {
+                    fprintf(stderr,
+                            "Error: You must supply --account-name when "
+                            "using --use-service-account, unless both it "
+                            "and --realm are omitted and an existing, "
+                            "readable keytab is given to determine them "
+                            "from.\n"
+                        );
+                } else {
+                    fprintf(stderr,
+                            "Error: You must supply --account-name "
+                            "when using --use-service-account.\n"
+                        );
+                }
+                exit(1);
             } else {
-                fprintf(stderr,
-                        "Error: You must supply --account-name "
-                        "when using --use-service-account.\n"
-                    );
+                flags->sAMAccountName = get_default_samaccountname(flags)  + "$";
             }
-            exit(1);
-        } else {
-            flags->sAMAccountName = get_default_samaccountname(flags)  + "$";
         }
-    }
 
-    /* Determine sAMAccountName_nodollar */
-    flags->sAMAccountName_nodollar = flags->sAMAccountName;
-    if (flags->sAMAccountName_nodollar[
-            flags->sAMAccountName_nodollar.size()-1] == '$') {
-        flags->sAMAccountName_nodollar.erase(
-            flags->sAMAccountName_nodollar.size()-1);
-    }
+        /* Determine sAMAccountName_nodollar */
+        flags->sAMAccountName_nodollar = flags->sAMAccountName;
+        if (flags->sAMAccountName_nodollar[
+                flags->sAMAccountName_nodollar.size()-1] == '$') {
+            flags->sAMAccountName_nodollar.erase(
+                flags->sAMAccountName_nodollar.size()-1);
+        }
 
-    /* Add a "$" to machine accounts */
-    if ((!flags->use_service_account)
-        && (flags->sAMAccountName[flags->sAMAccountName.size()-1] != '$')) {
-        flags->sAMAccountName += "$";
-    }
+        /* Add a "$" to machine accounts */
+        if ((!flags->use_service_account)
+            && (flags->sAMAccountName[flags->sAMAccountName.size()-1] != '$')) {
+            flags->sAMAccountName += "$";
+        }
 
-    /* Determine uppercase version of sAMAccountName */
-    flags->sAMAccountName_uppercase = flags->sAMAccountName;
-    for (std::string::size_type i=0;
-         i<flags->sAMAccountName_uppercase.length();
-         ++i) {
-        flags->sAMAccountName_uppercase[i]
-            = toupper(flags->sAMAccountName_uppercase[i]);
-    }
+        /* Determine uppercase version of sAMAccountName */
+        flags->sAMAccountName_uppercase = flags->sAMAccountName;
+        for (std::string::size_type i=0;
+             i<flags->sAMAccountName_uppercase.length();
+             ++i) {
+            flags->sAMAccountName_uppercase[i]
+                = toupper(flags->sAMAccountName_uppercase[i]);
+        }
 
-    /* The sAMAccountName will cause win 9x, NT problems if longer
-     * than MAX_SAM_ACCOUNT_LEN characters */
-    if (flags->sAMAccountName.length() > MAX_SAM_ACCOUNT_LEN) {
-        fprintf(stderr,
-                "Error: The sAMAccountName %s for this host is longer "
-                "than the maximum of MAX_SAM_ACCOUNT_LEN characters\n",
-                flags->sAMAccountName.c_str()
-            );
-        fprintf(stderr,
-                "Error: You can specify a shorter name using "
-                "--computer-name\n"
-            );
-        exit(1);
+        /* The sAMAccountName will cause win 9x, NT problems if longer
+         * than MAX_SAM_ACCOUNT_LEN characters */
+        if (flags->sAMAccountName.length() > MAX_SAM_ACCOUNT_LEN) {
+            fprintf(stderr,
+                    "Error: The sAMAccountName %s for this host is longer "
+                    "than the maximum of MAX_SAM_ACCOUNT_LEN characters\n",
+                    flags->sAMAccountName.c_str()
+                );
+            fprintf(stderr,
+                    "Error: You can specify a shorter name using "
+                    "--computer-name\n"
+                );
+            exit(1);
+        }
+        VERBOSE("sAMAccountName: %s", flags->sAMAccountName.c_str());
     }
-    VERBOSE("sAMAccountName: %s", flags->sAMAccountName.c_str());
 
     if (exec->mode == MODE_CREATE && !flags->use_service_account
         && exec->add_principals.empty()) {
