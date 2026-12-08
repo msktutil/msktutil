@@ -892,40 +892,6 @@ static int wait_for_new_kvno(msktutil_flags *flags)
 }
 
 
-/* Temporary, for gmsa-retrieve's staged implementation: dumps the raw
- * msDS-ManagedPassword blob to stderr instead of decoding it. Not
- * part of the final design -- a later stage replaces this with the
- * actual decode/derive/keytab-write logic. */
-static std::string base64_encode(const std::vector<unsigned char> &data)
-{
-    static const char table[] =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string out;
-    size_t i = 0;
-    for (; i + 2 < data.size(); i += 3) {
-        unsigned int n = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
-        out += table[(n >> 18) & 0x3F];
-        out += table[(n >> 12) & 0x3F];
-        out += table[(n >> 6) & 0x3F];
-        out += table[n & 0x3F];
-    }
-    size_t rem = data.size() - i;
-    if (rem == 1) {
-        unsigned int n = data[i] << 16;
-        out += table[(n >> 18) & 0x3F];
-        out += table[(n >> 12) & 0x3F];
-        out += "==";
-    } else if (rem == 2) {
-        unsigned int n = (data[i] << 16) | (data[i + 1] << 8);
-        out += table[(n >> 18) & 0x3F];
-        out += table[(n >> 12) & 0x3F];
-        out += table[(n >> 6) & 0x3F];
-        out += "=";
-    }
-    return out;
-}
-
-
 int execute(msktutil_exec *exec, msktutil_flags *flags)
 {
     int ret = 0;
@@ -1176,11 +1142,28 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
             return 1;
         }
 
-        /* Staged implementation: decode/derive/write comes in a
-         * later stage. For now, just prove the query and attribute
-         * extraction work. */
-        fprintf(stderr, "msDS-ManagedPassword (base64): %s\n",
-                base64_encode(flags->ad_managed_password_blob).c_str());
+        ManagedPassword managed_password =
+            parse_managed_password(flags->ad_managed_password_blob);
+
+        if (managed_password.previous_password.empty()) {
+            VERBOSE("Received the current password for the "
+                    "group-managed service account");
+        } else {
+            VERBOSE("Received the current and previous password for "
+                    "the group-managed service account");
+        }
+
+        char buf[32];
+        strftime(buf, sizeof(buf), "%F %T",
+                localtime(&managed_password.query_password_valid_until));
+        VERBOSE("Current password valid for querying until %s", buf);
+
+        strftime(buf, sizeof(buf), "%F %T",
+                localtime(&managed_password.unchanged_password_valid_until));
+        VERBOSE("Current password guaranteed unchanged until %s", buf);
+
+        /* Staged implementation: derive/write comes in a later
+         * stage. */
         return 0;
     }
 

@@ -32,6 +32,7 @@
 #include "msktutil.h"
 #include <cctype>
 #include <algorithm>
+#include <stdint.h>
 
 /* The full set of krb5_enctype values msDs-supportedEncryptionTypes can
  * express, paired with their AD bitmask bit. This is the only place
@@ -783,4 +784,151 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
                             password, salt);
         }
     }
+}
+
+/* Transcodes the UTF-16LE bytes in [data, end) -- the caller has
+ * already excluded the terminating NUL -- to UTF-8. Any unpaired/
+ * invalid surrogate is replaced with U+FFFD rather than rejected,
+ * matching [MS-ADTS]'s own PostProcessPasswordBuffer() rule --
+ * empirically confirmed correct against a real gMSA password that
+ * contained one. */
+static std::string utf16le_to_utf8_lenient(const unsigned char *data,
+                                           const unsigned char *end)
+{
+    std::string result;
+
+    while (data + 1 < end) {
+        uint16_t unit = (uint16_t) (data[0] | (data[1] << 8));
+        data += 2;
+
+        uint32_t cp;
+        if (unit >= 0xD800 && unit <= 0xDBFF) {
+            /* High surrogate -- needs a following low surrogate. */
+            uint16_t low = 0;
+            bool have_low = false;
+            if (data + 1 < end) {
+                low = (uint16_t) (data[0] | (data[1] << 8));
+                have_low = (low >= 0xDC00 && low <= 0xDFFF);
+            }
+            if (have_low) {
+                cp = 0x10000 + (((uint32_t) unit - 0xD800) << 10) +
+                    (low - 0xDC00);
+                data += 2;
+            } else {
+                cp = 0xFFFD;
+            }
+        } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+            /* Unpaired low surrogate. */
+            cp = 0xFFFD;
+        } else {
+            cp = unit;
+        }
+
+        if (cp <= 0x7F) {
+            result += (char) cp;
+        } else if (cp <= 0x7FF) {
+            result += (char) (0xC0 | (cp >> 6));
+            result += (char) (0x80 | (cp & 0x3F));
+        } else if (cp <= 0xFFFF) {
+            result += (char) (0xE0 | (cp >> 12));
+            result += (char) (0x80 | ((cp >> 6) & 0x3F));
+            result += (char) (0x80 | (cp & 0x3F));
+        } else {
+            result += (char) (0xF0 | (cp >> 18));
+            result += (char) (0x80 | ((cp >> 12) & 0x3F));
+            result += (char) (0x80 | ((cp >> 6) & 0x3F));
+            result += (char) (0x80 | (cp & 0x3F));
+        }
+    }
+    return result;
+}
+
+/* Reads a little-endian integer field at <offset> in <blob>. Callers
+ * must have already checked the read stays within blob's bounds. */
+static uint16_t read_u16le(const std::vector<unsigned char> &blob,
+                           size_t offset)
+{
+    return (uint16_t) (blob[offset] | (blob[offset + 1] << 8));
+}
+
+static uint64_t read_u64le(const std::vector<unsigned char> &blob,
+                           size_t offset)
+{
+    uint64_t result = 0;
+    for (int i = 7; i >= 0; --i) {
+        result = (result << 8) | blob[offset + (size_t) i];
+    }
+    return result;
+}
+
+ManagedPassword parse_managed_password(const std::vector<unsigned char> &blob)
+{
+    const size_t header_size = 16;
+
+    if (blob.size() < header_size) {
+        throw Exception(sform("msDS-ManagedPassword blob is only %lu "
+                             "bytes, too short for its own header",
+                             (unsigned long) blob.size()));
+    }
+
+    uint16_t version = read_u16le(blob, 0);
+    if (version != 1) {
+        throw Exception(sform("msDS-ManagedPassword has unsupported "
+                             "version %u", version));
+    }
+
+    uint32_t length = (uint32_t) blob[4] | ((uint32_t) blob[5] << 8) |
+                      ((uint32_t) blob[6] << 16) | ((uint32_t) blob[7] << 24);
+    if (length != blob.size()) {
+        throw Exception(sform("msDS-ManagedPassword's Length field (%u) "
+                             "does not match the blob's actual size "
+                             "(%lu)", length, (unsigned long) blob.size()));
+    }
+
+    uint16_t current_offset = read_u16le(blob, 8);
+    uint16_t previous_offset = read_u16le(blob, 10);
+    uint16_t query_interval_offset = read_u16le(blob, 12);
+    uint16_t unchanged_interval_offset = read_u16le(blob, 14);
+
+    if ((size_t) current_offset >= blob.size() ||
+        (previous_offset != 0 && (size_t) previous_offset >= blob.size()) ||
+        (size_t) query_interval_offset + 8 > blob.size() ||
+        (size_t) unchanged_interval_offset + 8 > blob.size()) {
+        throw Exception("msDS-ManagedPassword has an offset outside "
+                        "its own bounds");
+    }
+
+    /* Each password run is NUL-terminated (2 bytes); its length is
+     * the gap to wherever the next field starts, minus that
+     * terminator -- same approach PR #203 uses for CurrentPassword,
+     * extended here to PreviousPassword too. */
+    uint16_t current_end = (previous_offset != 0) ?
+        previous_offset : query_interval_offset;
+    if (current_end < current_offset + 2) {
+        throw Exception("msDS-ManagedPassword's CurrentPassword run "
+                        "has a negative or zero length");
+    }
+
+    ManagedPassword result;
+    const unsigned char *blob_start = &blob[0];
+
+    result.current_password = utf16le_to_utf8_lenient(
+        blob_start + current_offset, blob_start + current_end - 2);
+
+    if (previous_offset != 0) {
+        if (query_interval_offset < previous_offset + 2) {
+            throw Exception("msDS-ManagedPassword's PreviousPassword "
+                            "run has a negative or zero length");
+        }
+        result.previous_password = utf16le_to_utf8_lenient(
+            blob_start + previous_offset,
+            blob_start + query_interval_offset - 2);
+    }
+
+    result.query_password_valid_until = filetime_duration_from_now(
+        (long long) read_u64le(blob, query_interval_offset));
+    result.unchanged_password_valid_until = filetime_duration_from_now(
+        (long long) read_u64le(blob, unchanged_interval_offset));
+
+    return result;
 }
