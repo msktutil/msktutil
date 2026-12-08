@@ -449,7 +449,7 @@ int ldap_remove_principal(const std::string &principal, msktutil_flags *flags)
 }
 
 
-void ldap_check_account_strings(msktutil_flags *flags)
+void ldap_update_account(msktutil_flags *flags)
 {
     const std::string &dn = flags->ad_dn;
 
@@ -512,7 +512,7 @@ void ldap_check_account_strings(msktutil_flags *flags)
     ldap_set_userAccountControl_flag(dn, UF_USE_DES_KEY_ONLY, des_only, flags);
     /* If msDS-supportedEncryptionTypes isn't set and the write above
      * didn't succeed (ad_enctypes still VALUE_OFF), fall back to the
-     * same default ldap_check_account() uses for the same situation. */
+     * same default ldap_read_account() uses for the same situation. */
     if (flags->ad_enctypes == VALUE_OFF) {
         flags->ad_supportedEncryptionTypes = DEFAULT_MS_KERB_ENCTYPES;
     }
@@ -542,12 +542,11 @@ T * myend(T (&ra)[N]) {
 
 /* Fetches the account's current servicePrincipalName and
  * userPrincipalName values from AD into flags->ad_principals and
- * flags->userPrincipalName. Read-only -- unlike ldap_check_account(),
- * this never writes anything back to AD, so it's safe to call from a
- * context (flush, delete) that just needs to know what this account's
- * principals currently are, without the side effect of reconciling
- * any other attribute. Returns false if the account couldn't be
- * found. */
+ * flags->userPrincipalName. Narrower than ldap_read_account() -- just
+ * these two attributes, none of its enctype/userAccountControl
+ * validation -- so it's safe and cheap to call from a context (flush,
+ * delete) that just needs to know what this account's principals
+ * currently are. Returns false if the account couldn't be found. */
 bool ldap_fetch_account_principals(msktutil_flags *flags)
 {
     LDAPConnection *ldap = flags->ldap;
@@ -625,7 +624,7 @@ static std::string sid_to_string(const std::vector<unsigned char> &sid)
     return ss.str();
 }
 
-bool ldap_check_account(msktutil_flags *flags)
+bool ldap_read_account(msktutil_flags *flags)
 {
     LDAPMessage *mesg;
     const char *machine_attrs[] = {"distinguishedName",
@@ -788,7 +787,6 @@ bool ldap_check_account(msktutil_flags *flags)
         flags->userPrincipalName = upn;
     }
     ldap_msgfree(mesg);
-    ldap_check_account_strings(flags);
     return true;
 }
 
@@ -851,7 +849,7 @@ void ldap_create_account(msktutil_flags *flags)
     flags->ad_supportedEncryptionTypes = DEFAULT_MS_KERB_ENCTYPES;
     flags->ad_enctypes = VALUE_OFF;
     flags->ad_userAccountControl = userAcctFlags;
-    ldap_check_account_strings(flags);
+    ldap_update_account(flags);
 }
 
 int ldap_delete_account(msktutil_flags *flags)

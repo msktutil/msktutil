@@ -338,8 +338,13 @@ Unreleased
   flags to actually conflict over (#226)
 - Improvement: userPrincipalName's current AD value, needed to decide
   whether --upn's desired value actually needs writing, is now read
-  as part of ldap_check_account()'s existing combined attribute
+  as part of ldap_read_account()'s existing combined attribute
   fetch instead of a second, dedicated LDAP search
+- Bugfix: "reset" silently reconciled every other settable account
+  attribute (dNSHostName, description, OS info, userPrincipalName,
+  msDs-supportedEncryptionTypes, several userAccountControl bits) as
+  a side effect of its own existence check; it now only ever changes
+  the password, matching its documented behavior
 
 Release 1.2.2
 

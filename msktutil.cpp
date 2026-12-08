@@ -894,7 +894,7 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
 
         /* Check if computer account exists, update if so, create if
          * not. */
-        if (! ldap_check_account(flags)) {
+        if (! ldap_read_account(flags)) {
             if (flags->password.empty()) {
                 fprintf(stderr,
                         "Error: A new AD account needs to be created "
@@ -912,7 +912,9 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
             }
 
         } else {
-            /* ldap_check_account() above already read the kvno AD
+            ldap_update_account(flags);
+
+            /* ldap_read_account() above already read the kvno AD
              * has _before_ the password change; increment it. */
             flags->kvno = flags->ad_kvno;
             if ((flags->auth_type != AUTH_FROM_SUPPLIED_EXPIRED_PASSWORD) &&
@@ -994,8 +996,10 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
             flags->sAMAccountName);
         /* Check if computer account exists, update if so, create if
          * not. */
-        if (! ldap_check_account(flags)) {
+        if (! ldap_read_account(flags)) {
             ldap_create_account(flags);
+        } else {
+            ldap_update_account(flags);
         }
 
         /* Set the password. */
@@ -1023,9 +1027,10 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
         flags->password = create_default_machine_password(
             flags->sAMAccountName);
 
-        /* Check if computer account exists, update if so, error if
-         * not. */
-        if (!ldap_check_account(flags)) {
+        /* Check if computer account exists; error if not. reset only
+         * ever changes the password, so there's nothing to reconcile
+         * here even when it does. */
+        if (!ldap_read_account(flags)) {
             fprintf(stderr, "Error: The account %s does "
                             "not exist and cannot be "
                             "reset\n", flags->sAMAccountName.c_str());
@@ -1453,10 +1458,11 @@ int main(int argc, char *argv [])
     }
 #endif
 
-    /* Only create/update/auto-update/pre-create ever reach the
-     * attribute-write path these flags feed (ldap_check_account_strings(),
-     * called from ldap_create_account()/ldap_check_account()) -- reject
-     * explicitly elsewhere instead of silently doing nothing. */
+    /* Only create/update/auto-update/pre-create ever call
+     * ldap_update_account() (directly, or implied by
+     * ldap_create_account()) -- the attribute-write path these flags
+     * feed -- reject explicitly elsewhere instead of silently doing
+     * nothing. */
     if ((flags->set_os_name || flags->set_os_version) &&
         exec->mode != MODE_CREATE && exec->mode != MODE_UPDATE &&
         exec->mode != MODE_AUTO_UPDATE && exec->mode != MODE_PRECREATE) {
