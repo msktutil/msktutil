@@ -333,8 +333,8 @@ extern std::string create_default_machine_password(const std::string &sAMAccount
 extern void ldap_cleanup(msktutil_flags *);
 extern void init_password(msktutil_flags *);
 
-/* 100ns ticks per second -- the unit every Windows FILETIME value is
- * expressed in. */
+/* 100ns ticks per second -- the unit every Windows FILETIME value,
+ * absolute or duration, is expressed in. */
 const long long FILETIME_TICKS_PER_SECOND = 10000000LL;
 
 /* Ticks between the FILETIME epoch (1601-01-01) and the Unix epoch
@@ -345,6 +345,26 @@ const long long FILETIME_EPOCH_BIAS_1601_TO_1970 = 116444736000000000LL;
  * Unix time_t instant, including negative results for dates before
  * 1970. */
 extern time_t filetime_to_unix_time(long long filetime);
+
+/* Converts a FILETIME *duration* (100ns ticks, not anchored to any
+ * epoch) into the Unix time_t instant that many ticks from now. */
+extern time_t filetime_duration_from_now(long long duration);
+
+/* A gMSA's current (and, if present, previous) password, decoded from
+ * the raw MSDS-MANAGEDPASSWORD_BLOB, plus the two validity intervals
+ * carried in the same blob header -- see parse_managed_password(). */
+struct ManagedPassword {
+    std::string current_password;    /* UTF-8, decoded from UTF-16LE */
+    std::string previous_password;   /* UTF-8, decoded; empty if absent */
+    time_t query_password_valid_until;
+    time_t unchanged_password_valid_until;
+};
+
+/* Parses a raw msDS-ManagedPassword value (MSDS-MANAGEDPASSWORD_BLOB,
+ * [MS-ADTS] 3.1.1.4.5.2) into a ManagedPassword. Throws Exception if
+ * the blob fails validation (unsupported version, length mismatch, or
+ * any offset outside the blob's own bounds). */
+extern ManagedPassword parse_managed_password(const std::vector<unsigned char> &blob);
 
 /* Reads a single password from stdin: a prompt (shown on stderr, with
  * terminal echo suppressed) if stdin is a tty, otherwise just a plain

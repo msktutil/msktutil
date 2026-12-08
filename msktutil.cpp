@@ -134,6 +134,21 @@ time_t filetime_to_unix_time(long long filetime)
     return (time_t) unix_seconds;
 }
 
+time_t filetime_duration_from_now(long long duration)
+{
+    /* Keep the addition in 64-bit space, for 32 bit time_t builds. */
+    long long result = (long long) time(NULL) +
+                       duration / FILETIME_TICKS_PER_SECOND;
+
+#if SIZEOF_TIME_T == 4
+    /* Same clamp as filetime_to_unix_time(), same reasoning. */
+    if (result > (long long) std::numeric_limits<time_t>::max()) {
+        return std::numeric_limits<time_t>::max();
+    }
+#endif
+    return (time_t) result;
+}
+
 void remove_files_at_exit()
 {
     remove_fake_krb5_conf();
