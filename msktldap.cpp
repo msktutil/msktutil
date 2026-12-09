@@ -232,9 +232,9 @@ krb5_kvno ldap_get_kvno(msktutil_flags *flags)
 }
 
 
-std::string ldap_get_pwdLastSet(msktutil_flags *flags)
+time_t ldap_get_pwdLastSet(msktutil_flags *flags)
 {
-    std::string pwdLastSet;
+    time_t pwdLastSet = 0;
 
     const char *attrs[] = {"pwdLastSet", NULL};
     LDAPConnection *ldap = flags->ldap;
@@ -243,8 +243,16 @@ std::string ldap_get_pwdLastSet(msktutil_flags *flags)
 
     if (ldap->count_entries(mesg) == 1) {
         mesg = ldap->first_entry(mesg);
-        pwdLastSet = ldap->get_one_val(mesg, "pwdLastSet");
-        VERBOSE("pwdLastSet is %s", pwdLastSet.c_str());
+        std::string pwdLastSet_str = ldap->get_one_val(mesg, "pwdLastSet");
+
+        /* Empty isn't a FILETIME -- nothing to convert or log. */
+        if (!pwdLastSet_str.empty()) {
+            pwdLastSet = filetime_to_unix_time(strtoll(pwdLastSet_str.c_str(),
+                                                      NULL, 10));
+            char buf[32];
+            strftime(buf, sizeof(buf), "%F %T", localtime(&pwdLastSet));
+            VERBOSE("pwdLastSet: %s", buf);
+        }
     }
     ldap_msgfree(mesg);
     return pwdLastSet;

@@ -326,6 +326,10 @@ fi
 # Check for functions
 AC_CHECK_FUNCS(vasprintf vsnprintf setenv strtoll getopt_long ldap_initialize krb5_get_etype_info krb5_parse_name_flags)
 
+# time_t is only 32 bits on some platforms (e.g. HP-UX's narrow mode);
+# FILETIME-derived time_t values need to clamp rather than overflow there.
+AC_CHECK_SIZEOF([time_t], [], [[#include <time.h>]])
+
 # Check that the AES enctypes are found: MIT krb5 as ENCTYPE_*, Heimdal as ETYPE_*.
 AC_CHECK_DECLS([ENCTYPE_AES256_CTS_HMAC_SHA1_96, ENCTYPE_AES128_CTS_HMAC_SHA1_96,
                 ENCTYPE_AES256_CTS_HMAC_SHA384_192, ENCTYPE_AES128_CTS_HMAC_SHA256_128],

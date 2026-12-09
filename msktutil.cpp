@@ -41,6 +41,7 @@
 #include <cctype>
 #include <memory>
 #include <algorithm>
+#include <limits>
 
 /* GLOBALS */
 
@@ -112,6 +113,25 @@ bool is_in_realm(std::string str, msktutil_flags *flags)
 {
     std::transform(str.begin(), str.end(), str.begin(), ::tolower);
     return ends_with(str, '@' + flags->lower_realm_name);
+}
+
+time_t filetime_to_unix_time(long long filetime)
+{
+    long long unix_seconds = (filetime - FILETIME_EPOCH_BIAS_1601_TO_1970) /
+                             FILETIME_TICKS_PER_SECOND;
+
+#if SIZEOF_TIME_T == 4
+    /* Not expected for our own values, but clamp rather than let an
+     * out-of-range cast wrap -- same tradeoff MIT krb5 accepts in
+     * k5_asn1_decode_generaltime() for the same underlying issue. */
+    if (unix_seconds > (long long) std::numeric_limits<time_t>::max()) {
+        return std::numeric_limits<time_t>::max();
+    }
+    if (unix_seconds < (long long) std::numeric_limits<time_t>::min()) {
+        return std::numeric_limits<time_t>::min();
+    }
+#endif
+    return (time_t) unix_seconds;
 }
 
 void remove_files_at_exit()
@@ -864,22 +884,7 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
             if (flags->auth_type == AUTH_FROM_SAM_KEYTAB ||
                 flags->auth_type == AUTH_FROM_SAM_UPPERCASE_KEYTAB ||
                 flags->auth_type == AUTH_FROM_EXPLICIT_KEYTAB) {
-                std::string pwdLastSet = ldap_get_pwdLastSet(flags);
-                /* Windows timestamp is in
-                 * 100-nanoseconds-since-1601. (or, tenths of
-                 * microseconds) */
-                long long windows_timestamp = strtoll(pwdLastSet.c_str(),
-                                                      NULL,
-                                                      10);
-                long long epoch_bias_1601_to_1970 = 116444736000000000LL;
-                /* Unix timestamp is seconds since 1970. */
-                long long unix_timestamp;
-                if (windows_timestamp < epoch_bias_1601_to_1970) {
-                    unix_timestamp = 0;
-                } else {
-                    unix_timestamp = (windows_timestamp -
-                                      epoch_bias_1601_to_1970) / 10000000;
-                }
+                time_t unix_timestamp = ldap_get_pwdLastSet(flags);
                 time_t current_unix_time = time(NULL);
                 long long days_since_password_change = (current_unix_time -
                                                         unix_timestamp) / 86400;

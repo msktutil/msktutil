@@ -326,6 +326,19 @@ extern std::string create_default_machine_password(const std::string &sAMAccount
 extern void ldap_cleanup(msktutil_flags *);
 extern void init_password(msktutil_flags *);
 
+/* 100ns ticks per second -- the unit every Windows FILETIME value is
+ * expressed in. */
+const long long FILETIME_TICKS_PER_SECOND = 10000000LL;
+
+/* Ticks between the FILETIME epoch (1601-01-01) and the Unix epoch
+ * (1970-01-01), in the same 100ns units. */
+const long long FILETIME_EPOCH_BIAS_1601_TO_1970 = 116444736000000000LL;
+
+/* Converts an absolute FILETIME (100ns ticks since 1601-01-01) to a
+ * Unix time_t instant, including negative results for dates before
+ * 1970. */
+extern time_t filetime_to_unix_time(long long filetime);
+
 /* Reads a single password from stdin: a prompt (shown on stderr, with
  * terminal echo suppressed) if stdin is a tty, otherwise just a plain
  * line read, for scripted use. <prompt> is only ever shown in the
@@ -361,7 +374,7 @@ extern int ldap_flush_principals(msktutil_flags *,
                                  const std::vector<std::string> &);
 extern int set_password(msktutil_flags *);
 extern krb5_kvno ldap_get_kvno(msktutil_flags *);
-extern std::string ldap_get_pwdLastSet(msktutil_flags *);
+extern time_t ldap_get_pwdLastSet(msktutil_flags *);
 extern std::vector<std::string> ldap_list_principals(msktutil_flags *);
 extern int ldap_add_principal(const std::string &, msktutil_flags *);
 int ldap_remove_principal(const std::string &principal, msktutil_flags *flags);
