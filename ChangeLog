@@ -1,3 +1,11 @@
+Unreleased
+
+- Improvement: add a new "gmsa-retrieve" mode to retrieve a group
+  managed service account's (gMSA) current (and, if present,
+  previous) password from its msDS-ManagedPassword attribute, and
+  write Kerberos keys derived from it to a separate keytab
+  (--gmsa-name, --gmsa-keytab)
+
 Release 2.0.0
 
 - Clean up and improve CI config

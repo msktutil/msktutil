@@ -688,9 +688,9 @@ void do_help()
     fprintf(stdout, "\n");
     fprintf(stdout, "  gmsa-retrieve          Retrieves a group-managed service account's (gMSA) current\n");
     fprintf(stdout, "                         password from Active Directory and writes its derived\n");
-    fprintf(stdout, "                         Kerberos keys to a separate keytab (--gmsa-keytab). Read-only:\n");
-    fprintf(stdout, "                         never modifies the gMSA object itself. Requires --gmsa-name\n");
-    fprintf(stdout, "                         and --gmsa-keytab.\n");
+    fprintf(stdout, "                         Kerberos keys to a separate keytab (--gmsa-keytab). Only\n");
+    fprintf(stdout, "                         reads the account in AD, never modifies it. Requires\n");
+    fprintf(stdout, "                         --gmsa-name and --gmsa-keytab.\n");
     fprintf(stdout, "\n");
     fprintf(stdout, "  pre-create             Pre-create a machine account for the given host with\n");
     fprintf(stdout, "                         default password, but do not update local keytab.\n");
