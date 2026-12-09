@@ -1117,14 +1117,25 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
         cleanup_keytab(flags);
         return 0;
     } else if (exec->mode == MODE_GMSA_RETRIEVE) {
-        /* Takes over sAMAccountName for the rest of this run --
-         * nothing downstream needs the local identity's name again. */
-        if (flags->gmsa_name[flags->gmsa_name.size() - 1] != '$') {
-            flags->sAMAccountName = flags->gmsa_name + "$";
-        } else {
-            flags->sAMAccountName = flags->gmsa_name;
-        }
         flags->use_gmsa = true;
+
+        /* Takes over sAMAccountName for the rest of this run; mirrors
+         * finalize_exec()'s own sAMAccountName_nodollar/"$" handling
+         * for a machine account, which a gMSA follows too. */
+        flags->sAMAccountName = flags->gmsa_name;
+
+        /* Determine sAMAccountName_nodollar */
+        flags->sAMAccountName_nodollar = flags->sAMAccountName;
+        if (flags->sAMAccountName_nodollar[
+                flags->sAMAccountName_nodollar.size()-1] == '$') {
+            flags->sAMAccountName_nodollar.erase(
+                flags->sAMAccountName_nodollar.size()-1);
+        }
+
+        /* Add a "$" to the gMSA's name, same as a machine account */
+        if (flags->sAMAccountName[flags->sAMAccountName.size()-1] != '$') {
+            flags->sAMAccountName += "$";
+        }
 
         if (!ldap_read_account(flags)) {
             fprintf(stderr, "Error: The account %s does "
