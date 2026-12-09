@@ -393,6 +393,7 @@ extern std::vector<std::string> get_account_principals(msktutil_flags *);
 extern std::vector<std::string> get_default_account_principals(msktutil_flags *);
 extern std::vector<std::string> get_keytab_principals(msktutil_flags *);
 extern void update_keytab(msktutil_flags *);
+extern void update_gmsa_keytab(msktutil_flags *, const ManagedPassword &);
 extern void add_keytab_entries(msktutil_flags *);
 extern void remove_keytab_entries(msktutil_flags *,std::vector<std::string>);
 extern void remove_unknown_keytab_entries(msktutil_flags *);

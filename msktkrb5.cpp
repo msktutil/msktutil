@@ -741,7 +741,17 @@ static void prune_keytab(KRB5Keytab& keytab, KRB5Principal &principal, krb5_time
     }
 }
 
-void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flags)
+/* Does the actual keytab-entry-adding work for one principal, against
+ * an explicitly given keytab/password/kvno rather than flags' own
+ * keytab_writename/password/kvno -- shared so that update_gmsa_keytab()
+ * (writing to --gmsa-keytab, from the decoded msDS-ManagedPassword
+ * password(s)/kvno, not flags' own) can reuse the same enctype/salt/
+ * pruning logic as add_principal_keytab() without duplicating it. */
+static void add_principal_keytab_entry(const std::string &principal_arg,
+                                       msktutil_flags *flags,
+                                       const std::string &keytab_writename,
+                                       const std::string &password,
+                                       krb5_kvno kvno)
 {
     bool eupn;
     std::string principal_string =
@@ -756,7 +766,7 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
     krb5_timestamp min_keep_timestamp = time(NULL) - (7*24*60*60);
     KRB5Principal princ(principal_string, eupn);
 
-    KRB5Keytab keytab(flags->keytab_writename);
+    KRB5Keytab keytab(keytab_writename);
     prune_keytab(keytab, princ, min_keep_timestamp);
 
     std::vector<int32_t> enc_types;
@@ -769,8 +779,6 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
     }
 
     std::string salt = get_salt(flags);
-    std::string password = flags->dont_change_password ?
-        flags->old_account_password : flags->password;
 
     if (password.empty()) {
         VERBOSE("No password available, skipping creation "
@@ -779,9 +787,59 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
         for(size_t i = 0; i < enc_types.size(); ++i) {
             VERBOSE("  Adding entry of enctype %s",
                     describe_enctype(static_cast<krb5_enctype>(enc_types[i])).c_str());
-            keytab.addEntry(princ, flags->kvno,
+            keytab.addEntry(princ, kvno,
                             static_cast<krb5_enctype>(enc_types[i]),
                             password, salt);
+        }
+    }
+}
+
+
+void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flags)
+{
+    std::string password = flags->dont_change_password ?
+        flags->old_account_password : flags->password;
+    add_principal_keytab_entry(principal_arg, flags, flags->keytab_writename,
+                               password, flags->kvno);
+}
+
+
+/* Writes every keytab entry for a group-managed service account's own
+ * name and each of its SPNs into --gmsa-keytab, from the current
+ * (and, if present, previous) password decoded from
+ * msDS-ManagedPassword. Mirrors update_keytab()'s shape, minus the
+ * uppercase sAMAccountName variant (meaningless for a gMSA). The
+ * previous password, when present, is written at kvno-1. */
+void update_gmsa_keytab(msktutil_flags *flags,
+                        const ManagedPassword &managed_password)
+{
+    VERBOSE("Updating all entries for group-managed service account %s",
+            flags->sAMAccountName.c_str());
+
+    add_principal_keytab_entry(flags->sAMAccountName, flags,
+                               flags->gmsa_keytab_writename,
+                               managed_password.current_password,
+                               flags->ad_kvno);
+    for (size_t i = 0; i < flags->ad_principals.size(); ++i) {
+        add_principal_keytab_entry(flags->ad_principals[i], flags,
+                                   flags->gmsa_keytab_writename,
+                                   managed_password.current_password,
+                                   flags->ad_kvno);
+    }
+
+    /* kvno 1 is always the first-ever password -- a previous
+     * password can't coexist with it, so this isn't just an underflow
+     * guard. */
+    if (!managed_password.previous_password.empty() && flags->ad_kvno > 1) {
+        add_principal_keytab_entry(flags->sAMAccountName, flags,
+                                   flags->gmsa_keytab_writename,
+                                   managed_password.previous_password,
+                                   flags->ad_kvno - 1);
+        for (size_t i = 0; i < flags->ad_principals.size(); ++i) {
+            add_principal_keytab_entry(flags->ad_principals[i], flags,
+                                       flags->gmsa_keytab_writename,
+                                       managed_password.previous_password,
+                                       flags->ad_kvno - 1);
         }
     }
 }

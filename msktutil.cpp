@@ -1173,8 +1173,12 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
                 localtime(&managed_password.unchanged_password_valid_until));
         VERBOSE("Current password guaranteed unchanged until %s", buf);
 
-        /* Staged implementation: derive/write comes in a later
-         * stage. */
+        fprintf(stdout,
+                "Writing keytab entries for group-managed service "
+                "account %s to keytab %s\n",
+                flags->sAMAccountName.c_str(),
+                flags->gmsa_keytab_writename.c_str());
+        update_gmsa_keytab(flags, managed_password);
         return 0;
     }
 
