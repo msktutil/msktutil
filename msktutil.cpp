@@ -1173,9 +1173,8 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
                 localtime(&managed_password.unchanged_password_valid_until));
         VERBOSE("Current password guaranteed unchanged until %s", buf);
 
-        fprintf(stdout,
-                "Writing keytab entries for group-managed service "
-                "account %s to keytab %s\n",
+        VERBOSE("Updating all entries for group-managed service account "
+                "%s in keytab %s",
                 flags->sAMAccountName.c_str(),
                 flags->gmsa_keytab_writename.c_str());
         update_gmsa_keytab(flags, managed_password);

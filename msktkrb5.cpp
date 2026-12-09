@@ -813,9 +813,6 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
 void update_gmsa_keytab(msktutil_flags *flags,
                         const ManagedPassword &managed_password)
 {
-    VERBOSE("Updating all entries for group-managed service account %s",
-            flags->sAMAccountName.c_str());
-
     add_principal_keytab_entry(flags->sAMAccountName, flags,
                                flags->gmsa_keytab_writename,
                                managed_password.current_password,
