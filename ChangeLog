@@ -297,6 +297,13 @@ Unreleased
   them anyway, and neither Samba's "net ads join" nor adcli, the two
   comparable tools, support anything like this. Use the command-line
   option directly instead
+- Remove samba-password-command.sh, the --use-samba-cmd example
+  script: it only existed to work around Samba bug 13577 (net
+  changesecretpw failing against an empty secrets.tdb), fixed
+  upstream in Samba 4.19.4/4.18.10; shipping it risked someone
+  applying a no-longer-needed workaround on a Samba version that
+  doesn't need it. --use-samba-cmd itself remains, as a general
+  escape hatch for any custom script
 - Bugfix: msktkrb5.cpp's enctype table silently compiled out the two
   SHA2 AES enctypes (aes128-cts-hmac-sha256-128,
   aes256-cts-hmac-sha384-192) on Heimdal; configure.ac only probed for
@@ -329,6 +336,18 @@ Unreleased
   about to be created, instead of unconditionally on every run; no
   mode other than create/update's/pre-create's account-creation path
   ever uses the result
+- Bugfix: msDS-KeyVersionNumber was read via its own separate LDAP
+  round trip, at a slightly different moment than the account's other
+  attributes; if the password changed in the gap between the two
+  reads, the kvno read back could end up paired with attributes from
+  a different moment, and get written into the keytab alongside a
+  password it doesn't actually correspond to. For update's
+  existing-account path, read kvno as part of the same combined
+  attribute fetch instead
+- Behavior change: drop ldap_get_kvno()'s Windows 2000 fallback;
+  msDS-KeyVersionNumber was first implemented on Windows Server 2003,
+  so the fallback only ever mattered against a two-decades-out-of-
+  support DC
 - Bugfix: --old-account-password and --user-creds-only were rejected
   as mutually exclusive outright; --user-creds-only only skips using
   --old-account-password as an authentication credential (it has no
@@ -345,6 +364,12 @@ Unreleased
   msDs-supportedEncryptionTypes, several userAccountControl bits) as
   a side effect of its own existence check; it now only ever changes
   the password, matching its documented behavior
+- Bugfix: auto-update's password-age check (pwdLastSet) did its own
+  inline FILETIME-to-Unix-time conversion with no handling for a
+  32-bit time_t (e.g. HP-UX's narrow mode); ldap_get_pwdLastSet() now
+  returns the already-converted value directly, clamping instead of
+  overflowing on such platforms, matching how ldap_get_kvno() already
+  returns its value fully converted
 
 Release 1.2.2
 
