@@ -1,10 +1,10 @@
 # Process this file with autoconf to produce a configure script.
 
 AC_PREREQ(2.53)
-AC_INIT(msktutil, 2.0.0)
+AC_INIT(msktutil, 2.0.1-dev)
 AC_CONFIG_HEADERS([config.h])
 
-PACKAGE_DATE="2026-12-11"
+PACKAGE_DATE="TBD"
 PACKAGE_AUTHOR="Mark Pröhl, Olaf Flebbe, Daniel Kobras, Michael Osipov"
 AC_SUBST(PACKAGE_DATE)
 AC_SUBST(PACKAGE_AUTHOR)
