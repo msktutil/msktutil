@@ -1144,6 +1144,11 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
             return 1;
         }
 
+        /* The constructed msDS-KeyVersionNumber above can still be
+         * stale if the password just rotated as part of that same
+         * read -- a separate read reliably sees the correct value. */
+        flags->ad_kvno = ldap_get_kvno(flags);
+
         if (flags->ad_managed_password_blob.empty()) {
             fprintf(stderr, "Error: Unable to retrieve msDS-ManagedPassword "
                             "for %s\n", flags->sAMAccountName.c_str());

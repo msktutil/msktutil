@@ -662,7 +662,6 @@ bool ldap_read_account(msktutil_flags *flags)
                                 "msDs-supportedEncryptionTypes",
                                 "userAccountControl",
                                 "servicePrincipalName",
-                                "msDS-KeyVersionNumber",
                                 "msDS-ManagedPassword;binary",
                                 NULL};
 
