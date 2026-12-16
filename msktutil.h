@@ -211,6 +211,7 @@ enum msktutil_mode {
     MODE_CREATE,
     MODE_UPDATE,
     MODE_AUTO_UPDATE,
+    MODE_GMSA_RETRIEVE,
     MODE_FLUSH,
     MODE_CLEANUP,
     MODE_PRECREATE,
@@ -225,6 +226,9 @@ public:
     std::string keytab_writename;
     std::string keytab_readname;
     std::string keytab_auth_princ;
+    std::string gmsa_name;
+    std::string gmsa_keytab_file;
+    std::string gmsa_keytab_writename;
     std::string ldap_ou;
     std::string hostname;
     std::string description;
@@ -271,12 +275,15 @@ public:
     int ad_enctypes;    /* if msDs-supportedEncryptionTypes in AD */
     unsigned int ad_supportedEncryptionTypes; /* value AD has now */
     krb5_kvno ad_kvno; /* value AD has now */
+    std::vector<unsigned char> ad_managed_password_blob; /* raw msDS-ManagedPassword, gmsa-retrieve only */
     int enctypes;       /* if --enctypes parameter was set */
     unsigned int supportedEncryptionTypes;
 
     int auth_type;
     bool user_creds_only;
     bool use_service_account;
+    bool use_gmsa; /* internal only, no --use-gmsa CLI flag -- set by
+                    * gmsa-retrieve mode itself */
     bool allow_weak_crypto;
     bool password_expired;
     int auto_update_interval;
@@ -326,8 +333,8 @@ extern std::string create_default_machine_password(const std::string &sAMAccount
 extern void ldap_cleanup(msktutil_flags *);
 extern void init_password(msktutil_flags *);
 
-/* 100ns ticks per second -- the unit every Windows FILETIME value is
- * expressed in. */
+/* 100ns ticks per second -- the unit every Windows FILETIME value,
+ * absolute or duration, is expressed in. */
 const long long FILETIME_TICKS_PER_SECOND = 10000000LL;
 
 /* Ticks between the FILETIME epoch (1601-01-01) and the Unix epoch
@@ -338,6 +345,26 @@ const long long FILETIME_EPOCH_BIAS_1601_TO_1970 = 116444736000000000LL;
  * Unix time_t instant, including negative results for dates before
  * 1970. */
 extern time_t filetime_to_unix_time(long long filetime);
+
+/* Converts a FILETIME *duration* (100ns ticks, not anchored to any
+ * epoch) into the Unix time_t instant that many ticks from now. */
+extern time_t filetime_duration_from_now(long long duration);
+
+/* A gMSA's current (and, if present, previous) password, decoded from
+ * the raw MSDS-MANAGEDPASSWORD_BLOB, plus the two validity intervals
+ * carried in the same blob header -- see parse_managed_password(). */
+struct ManagedPassword {
+    std::string current_password;    /* UTF-8, decoded from UTF-16LE */
+    std::string previous_password;   /* UTF-8, decoded; empty if absent */
+    time_t query_password_valid_until;
+    time_t unchanged_password_valid_until;
+};
+
+/* Parses a raw msDS-ManagedPassword value (MSDS-MANAGEDPASSWORD_BLOB,
+ * [MS-ADTS] 3.1.1.4.5.2) into a ManagedPassword. Throws Exception if
+ * the blob fails validation (unsupported version, length mismatch, or
+ * any offset outside the blob's own bounds). */
+extern ManagedPassword parse_managed_password(const std::vector<unsigned char> &blob);
 
 /* Reads a single password from stdin: a prompt (shown on stderr, with
  * terminal echo suppressed) if stdin is a tty, otherwise just a plain
@@ -366,6 +393,7 @@ extern std::vector<std::string> get_account_principals(msktutil_flags *);
 extern std::vector<std::string> get_default_account_principals(msktutil_flags *);
 extern std::vector<std::string> get_keytab_principals(msktutil_flags *);
 extern void update_keytab(msktutil_flags *);
+extern void update_gmsa_keytab(msktutil_flags *, const ManagedPassword &);
 extern void add_keytab_entries(msktutil_flags *);
 extern void remove_keytab_entries(msktutil_flags *,std::vector<std::string>);
 extern void remove_unknown_keytab_entries(msktutil_flags *);

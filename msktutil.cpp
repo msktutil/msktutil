@@ -134,6 +134,21 @@ time_t filetime_to_unix_time(long long filetime)
     return (time_t) unix_seconds;
 }
 
+time_t filetime_duration_from_now(long long duration)
+{
+    /* Keep the addition in 64-bit space, for 32 bit time_t builds. */
+    long long result = (long long) time(NULL) +
+                       duration / FILETIME_TICKS_PER_SECOND;
+
+#if SIZEOF_TIME_T == 4
+    /* Same clamp as filetime_to_unix_time(), same reasoning. */
+    if (result > (long long) std::numeric_limits<time_t>::max()) {
+        return std::numeric_limits<time_t>::max();
+    }
+#endif
+    return (time_t) result;
+}
+
 void remove_files_at_exit()
 {
     remove_fake_krb5_conf();
@@ -311,8 +326,24 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
      * keytab_writename from flags->keytab_file -- independent of
      * realm/server resolution below, so it's safe to do this first.
      * The account-name-from-keytab scan right after it needs
-     * keytab_readname resolved before it can open anything. */
+     * keytab_readname resolved before it can open anything. Still
+     * needed under gmsa-retrieve + --user-creds-only, even though
+     * nothing authenticates via it there, so --gmsa-keytab can be
+     * compared against it below. */
     get_default_keytab(flags);
+
+    if (exec->mode == MODE_GMSA_RETRIEVE) {
+        flags->gmsa_keytab_writename = "WRFILE:" + flags->gmsa_keytab_file;
+
+        if (flags->keytab_file == flags->gmsa_keytab_file) {
+            fprintf(stderr,
+                    "Error: --gmsa-keytab must not be the same file as "
+                    "the keytab (%s)\n",
+                    flags->keytab_file.c_str()
+                );
+            exit(1);
+        }
+    }
 
     /* For a service account given neither --account-name nor
      * --realm, derive both atomically from the keytab's own first
@@ -378,10 +409,16 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
                 );
             exit(1);
         }
-    } else if (flags->hostname.empty() && !flags->use_service_account) {
+    } else if (flags->hostname.empty() && !flags->use_service_account &&
+              !(exec->mode == MODE_GMSA_RETRIEVE &&
+                flags->user_creds_only)) {
         /* Canonicalize the hostname if need be. A service account has
          * no host identity of its own and --hostname is rejected for
-         * it above, so flags->hostname has no use left for one. */
+         * it above, so flags->hostname has no use left for one.
+         * gmsa-retrieve's local identity is the same, but only once
+         * --user-creds-only also rules out find_working_creds()'s
+         * keytab-principal-selection path, the only other consumer of
+         * the sAMAccountName default this hostname otherwise feeds. */
         flags->hostname = get_default_hostname(flags->no_canonical_name);
     }
 
@@ -389,68 +426,77 @@ int finalize_exec(msktutil_exec *exec, msktutil_flags *flags)
         VERBOSE("Host FQDN: %s", flags->hostname.c_str());
     }
 
-    /* Determine the sAMAccountName, if not set */
-    if (flags->sAMAccountName.empty()) {
-        if (flags->use_service_account) {
-            if (exec->mode == MODE_UPDATE ||
-                exec->mode == MODE_AUTO_UPDATE) {
-                fprintf(stderr,
-                        "Error: You must supply --account-name when "
-                        "using --use-service-account, unless both it "
-                        "and --realm are omitted and an existing, "
-                        "readable keytab is given to determine them "
-                        "from.\n"
-                    );
+    /* Determine the sAMAccountName, if not set. gmsa-retrieve under
+     * --user-creds-only needs none of this: execute()'s
+     * MODE_GMSA_RETRIEVE branch overwrites flags->sAMAccountName (and
+     * only that field) unconditionally from flags->gmsa_name, without
+     * ever reading whatever was here first, so it's safe to leave it
+     * (and its _nodollar/_uppercase derivatives) untouched -- and
+     * simpler than threading a throwaway placeholder through several
+     * more derivations that don't matter either. */
+    if (!(exec->mode == MODE_GMSA_RETRIEVE && flags->user_creds_only)) {
+        if (flags->sAMAccountName.empty()) {
+            if (flags->use_service_account) {
+                if (exec->mode == MODE_UPDATE ||
+                    exec->mode == MODE_AUTO_UPDATE) {
+                    fprintf(stderr,
+                            "Error: You must supply --account-name when "
+                            "using --use-service-account, unless both it "
+                            "and --realm are omitted and an existing, "
+                            "readable keytab is given to determine them "
+                            "from.\n"
+                        );
+                } else {
+                    fprintf(stderr,
+                            "Error: You must supply --account-name "
+                            "when using --use-service-account.\n"
+                        );
+                }
+                exit(1);
             } else {
-                fprintf(stderr,
-                        "Error: You must supply --account-name "
-                        "when using --use-service-account.\n"
-                    );
+                flags->sAMAccountName = get_default_samaccountname(flags)  + "$";
             }
-            exit(1);
-        } else {
-            flags->sAMAccountName = get_default_samaccountname(flags)  + "$";
         }
-    }
 
-    /* Determine sAMAccountName_nodollar */
-    flags->sAMAccountName_nodollar = flags->sAMAccountName;
-    if (flags->sAMAccountName_nodollar[
-            flags->sAMAccountName_nodollar.size()-1] == '$') {
-        flags->sAMAccountName_nodollar.erase(
-            flags->sAMAccountName_nodollar.size()-1);
-    }
+        /* Determine sAMAccountName_nodollar */
+        flags->sAMAccountName_nodollar = flags->sAMAccountName;
+        if (flags->sAMAccountName_nodollar[
+                flags->sAMAccountName_nodollar.size()-1] == '$') {
+            flags->sAMAccountName_nodollar.erase(
+                flags->sAMAccountName_nodollar.size()-1);
+        }
 
-    /* Add a "$" to machine accounts */
-    if ((!flags->use_service_account)
-        && (flags->sAMAccountName[flags->sAMAccountName.size()-1] != '$')) {
-        flags->sAMAccountName += "$";
-    }
+        /* Add a "$" to machine accounts */
+        if ((!flags->use_service_account)
+            && (flags->sAMAccountName[flags->sAMAccountName.size()-1] != '$')) {
+            flags->sAMAccountName += "$";
+        }
 
-    /* Determine uppercase version of sAMAccountName */
-    flags->sAMAccountName_uppercase = flags->sAMAccountName;
-    for (std::string::size_type i=0;
-         i<flags->sAMAccountName_uppercase.length();
-         ++i) {
-        flags->sAMAccountName_uppercase[i]
-            = toupper(flags->sAMAccountName_uppercase[i]);
-    }
+        /* Determine uppercase version of sAMAccountName */
+        flags->sAMAccountName_uppercase = flags->sAMAccountName;
+        for (std::string::size_type i=0;
+             i<flags->sAMAccountName_uppercase.length();
+             ++i) {
+            flags->sAMAccountName_uppercase[i]
+                = toupper(flags->sAMAccountName_uppercase[i]);
+        }
 
-    /* The sAMAccountName will cause win 9x, NT problems if longer
-     * than MAX_SAM_ACCOUNT_LEN characters */
-    if (flags->sAMAccountName.length() > MAX_SAM_ACCOUNT_LEN) {
-        fprintf(stderr,
-                "Error: The sAMAccountName %s for this host is longer "
-                "than the maximum of MAX_SAM_ACCOUNT_LEN characters\n",
-                flags->sAMAccountName.c_str()
-            );
-        fprintf(stderr,
-                "Error: You can specify a shorter name using "
-                "--computer-name\n"
-            );
-        exit(1);
+        /* The sAMAccountName will cause win 9x, NT problems if longer
+         * than MAX_SAM_ACCOUNT_LEN characters */
+        if (flags->sAMAccountName.length() > MAX_SAM_ACCOUNT_LEN) {
+            fprintf(stderr,
+                    "Error: The sAMAccountName %s for this host is longer "
+                    "than the maximum of MAX_SAM_ACCOUNT_LEN characters\n",
+                    flags->sAMAccountName.c_str()
+                );
+            fprintf(stderr,
+                    "Error: You can specify a shorter name using "
+                    "--computer-name\n"
+                );
+            exit(1);
+        }
+        VERBOSE("sAMAccountName: %s", flags->sAMAccountName.c_str());
     }
-    VERBOSE("sAMAccountName: %s", flags->sAMAccountName.c_str());
 
     if (exec->mode == MODE_CREATE && !flags->use_service_account
         && exec->add_principals.empty()) {
@@ -640,6 +686,12 @@ void do_help()
     fprintf(stdout, "                         the last password change was more than 30 days ago\n");
     fprintf(stdout, "                         (see --auto-update-interval). Useful to run from a daily cron job.\n");
     fprintf(stdout, "\n");
+    fprintf(stdout, "  gmsa-retrieve          Retrieves a group-managed service account's (gMSA) current\n");
+    fprintf(stdout, "                         password from Active Directory and writes its derived\n");
+    fprintf(stdout, "                         Kerberos keys to a separate keytab (--gmsa-keytab). Only\n");
+    fprintf(stdout, "                         reads the account in AD, never modifies it. Requires\n");
+    fprintf(stdout, "                         --gmsa-name and --gmsa-keytab.\n");
+    fprintf(stdout, "\n");
     fprintf(stdout, "  pre-create             Pre-create a machine account for the given host with\n");
     fprintf(stdout, "                         default password, but do not update local keytab.\n");
     fprintf(stdout, "                         Requires -h or --computer-name argument.\n");
@@ -795,6 +847,13 @@ void do_help()
     fprintf(stdout, "                         Removes entries with given <enctype> (case-insensitive).\n");
     fprintf(stdout, "                         Supported enctype strings on this build are:\n");
     fprintf(stdout, "                         %s\n", supported_enctype_names(25, 50).c_str());
+    fprintf(stdout, "\n");
+    fprintf(stdout, "gmsa-retrieve options:\n");
+    fprintf(stdout, "  --gmsa-name <name>     The gMSA to retrieve.\n");
+    fprintf(stdout, "                         Required.\n");
+    fprintf(stdout, "  --gmsa-keytab <file>   Write the gMSA's derived Kerberos keys to <file>,\n");
+    fprintf(stdout, "                         separate from -k/--keytab, which is only used here\n");
+    fprintf(stdout, "                         to authenticate to AD. Required.\n");
 }
 
 
@@ -845,6 +904,8 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
         VERBOSE("cleanup mode: don't need a new password");
     } else if (exec->mode == MODE_DELETE) {
         VERBOSE("delete mode: don't need a new password");
+    } else if (exec->mode == MODE_GMSA_RETRIEVE) {
+        VERBOSE("gmsa-retrieve mode: never changes our own password");
     } else {
         /* Generate a random password and store it. */
         ret = generate_new_password(flags);
@@ -1055,6 +1116,107 @@ int execute(msktutil_exec *exec, msktutil_flags *flags)
                 flags->keytab_writename.c_str());
         cleanup_keytab(flags);
         return 0;
+    } else if (exec->mode == MODE_GMSA_RETRIEVE) {
+        flags->use_gmsa = true;
+
+        /* Takes over sAMAccountName for the rest of this run; mirrors
+         * finalize_exec()'s own sAMAccountName_nodollar/"$" handling
+         * for a machine account, which a gMSA follows too. */
+        flags->sAMAccountName = flags->gmsa_name;
+
+        /* Determine sAMAccountName_nodollar */
+        flags->sAMAccountName_nodollar = flags->sAMAccountName;
+        if (flags->sAMAccountName_nodollar[
+                flags->sAMAccountName_nodollar.size()-1] == '$') {
+            flags->sAMAccountName_nodollar.erase(
+                flags->sAMAccountName_nodollar.size()-1);
+        }
+
+        /* Add a "$" to the gMSA's name, same as a machine account */
+        if (flags->sAMAccountName[flags->sAMAccountName.size()-1] != '$') {
+            flags->sAMAccountName += "$";
+        }
+
+        /* msDS-ManagedPassword and msDS-KeyVersionNumber are both
+         * constructed on read, and can each refresh at a slightly
+         * different moment across a rotation boundary: the combined
+         * read below can return a kvno that doesn't actually match
+         * the blob it came with. A dedicated re-read of just the kvno
+         * usually -- but not always -- lands after both have
+         * settled; retry the whole pairing from scratch whenever the
+         * re-read disagrees with what the combined read reported,
+         * rather than trusting a possibly-mismatched pair. Bounded,
+         * fixed-delay retry, matching wait_for_new_kvno()'s existing
+         * precedent for the same kind of "wait for AD to settle"
+         * problem. */
+        const int kvno_pairing_max_attempts = 5;
+        int attempt;
+        for (attempt = 1; attempt <= kvno_pairing_max_attempts; ++attempt) {
+            if (!ldap_read_account(flags)) {
+                fprintf(stderr, "Error: The account %s does "
+                                "not exist and cannot be "
+                                "retrieved\n", flags->sAMAccountName.c_str());
+                return 1;
+            }
+
+            krb5_kvno combined_kvno = flags->ad_kvno;
+            flags->ad_kvno = ldap_get_kvno(flags);
+
+            if (flags->ad_kvno == combined_kvno)
+                break;
+
+            VERBOSE("kvno changed between the combined read (%d) and "
+                    "the re-read (%d) -- retrying (attempt %d/%d)",
+                    combined_kvno, flags->ad_kvno, attempt,
+                    kvno_pairing_max_attempts);
+            sleep(5);
+        }
+
+        if (attempt > kvno_pairing_max_attempts) {
+            fprintf(stderr, "Error: msDS-ManagedPassword and "
+                            "msDS-KeyVersionNumber for %s did not "
+                            "settle on a consistent pairing after %d "
+                            "attempts; skipping this run\n",
+                            flags->sAMAccountName.c_str(),
+                            kvno_pairing_max_attempts);
+            return 1;
+        }
+
+        if (flags->ad_managed_password_blob.empty()) {
+            fprintf(stderr, "Error: Unable to retrieve msDS-ManagedPassword "
+                            "for %s\n", flags->sAMAccountName.c_str());
+            fprintf(stderr, "       --> Is it actually a group-managed "
+                            "service account?\n");
+            fprintf(stderr, "       --> Do you have enough privileges?\n");
+            return 1;
+        }
+
+        ManagedPassword managed_password =
+            parse_managed_password(flags->ad_managed_password_blob);
+
+        if (managed_password.previous_password.empty()) {
+            VERBOSE("Received the current password for the "
+                    "group-managed service account");
+        } else {
+            VERBOSE("Received the current and previous password for "
+                    "the group-managed service account");
+        }
+
+        char buf[32];
+        strftime(buf, sizeof(buf), "%F %T",
+                localtime(&managed_password.query_password_valid_until));
+        VERBOSE("Current password valid for querying until %s", buf);
+
+        strftime(buf, sizeof(buf), "%F %T",
+                localtime(&managed_password.unchanged_password_valid_until));
+        VERBOSE("Current password guaranteed unchanged until %s", buf);
+
+        VERBOSE("Updating all entries for group-managed service account "
+                "%s in keytab %s",
+                flags->sAMAccountName.c_str(),
+                flags->gmsa_keytab_writename.c_str());
+        update_gmsa_keytab(flags, managed_password);
+        return 0;
     }
 
     return 0;
@@ -1109,6 +1271,8 @@ enum {
     OPT_REMOVE_OLD,
     OPT_REMOVE_ENCTYPE,
     OPT_CHECK_REPLICATION,
+    OPT_GMSA_NAME,
+    OPT_GMSA_KEYTAB,
     OPT_VERBOSE
 };
 
@@ -1156,6 +1320,8 @@ static const struct option long_opts[] = {
     {"remove-old",              required_argument, NULL, OPT_REMOVE_OLD},
     {"remove-enctype",          required_argument, NULL, OPT_REMOVE_ENCTYPE},
     {"check-replication",       no_argument,       NULL, OPT_CHECK_REPLICATION},
+    {"gmsa-name",                required_argument, NULL, OPT_GMSA_NAME},
+    {"gmsa-keytab",              required_argument, NULL, OPT_GMSA_KEYTAB},
     {"verbose",                 no_argument,       NULL, OPT_VERBOSE},
     {NULL, 0, NULL, 0}
 };
@@ -1192,6 +1358,8 @@ int main(int argc, char *argv [])
         exec->set_mode(MODE_UPDATE);
     } else if (!strcmp(argv[1], "auto-update")) {
         exec->set_mode(MODE_AUTO_UPDATE);
+    } else if (!strcmp(argv[1], "gmsa-retrieve")) {
+        exec->set_mode(MODE_GMSA_RETRIEVE);
     } else if (!strcmp(argv[1], "pre-create")) {
         exec->set_mode(MODE_PRECREATE);
         flags->user_creds_only = true;
@@ -1388,6 +1556,12 @@ int main(int argc, char *argv [])
             case OPT_CHECK_REPLICATION:
                 flags->check_replication = true;
                 break;
+            case OPT_GMSA_NAME:
+                flags->gmsa_name = optarg;
+                break;
+            case OPT_GMSA_KEYTAB:
+                flags->gmsa_keytab_file = optarg;
+                break;
             case OPT_VERBOSE:
                 do_verbose();
                 break;
@@ -1577,6 +1751,26 @@ int main(int argc, char *argv [])
             goto error;
     }
 
+    /* --gmsa-name/--gmsa-keytab only mean anything in gmsa-retrieve
+     * mode */
+    if ((!flags->gmsa_name.empty() || !flags->gmsa_keytab_file.empty()) &&
+        exec->mode != MODE_GMSA_RETRIEVE) {
+        fprintf(stderr,
+                "Error: --gmsa-name/--gmsa-keytab can only be used in "
+                "gmsa-retrieve mode\n"
+            );
+        goto error;
+    }
+
+    if (exec->mode == MODE_GMSA_RETRIEVE &&
+        (flags->gmsa_name.empty() || flags->gmsa_keytab_file.empty())) {
+        fprintf(stderr,
+                "Error: gmsa-retrieve mode needs --gmsa-name and "
+                "--gmsa-keytab\n"
+            );
+        goto error;
+    }
+
     /* delete mode will only work with admin credentials */
     if (exec->mode == MODE_DELETE) {
         flags->user_creds_only = true;
@@ -1661,6 +1855,7 @@ msktutil_flags::msktutil_flags() :
     auth_type(0),
     user_creds_only(false),
     use_service_account(false),
+    use_gmsa(false),
     allow_weak_crypto(false),
     password_expired(false),
     auto_update_interval(30),
