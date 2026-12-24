@@ -746,7 +746,7 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
     std::string principal_string =
         qualify_principal_name(principal_arg, flags, &eupn);
 
-    VERBOSE("Adding principal to keytab: %s", principal_string.c_str());
+    VERBOSE("Trying to add principal to keytab: %s", principal_string.c_str());
     VERBOSE("Using supportedEncryptionTypes: %s",
             describe_ms_kerb_enctypes(flags->ad_supportedEncryptionTypes).c_str());
 
