@@ -750,8 +750,10 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
     VERBOSE("Using supportedEncryptionTypes: %s",
             describe_ms_kerb_enctypes(flags->ad_supportedEncryptionTypes).c_str());
 
-    /* FIXME: Why do we use a fixed magic number instead of reusing
-     * flags->cleanup_days for update as well? */
+    /* Deliberately independent of flags->cleanup_days (the --remove-old
+     * retention policy): this is a safety margin for already-issued
+     * service tickets surviving a password rotation, not a cleanup
+     * setting. */
     krb5_timestamp min_keep_timestamp = time(NULL) - (7*24*60*60);
     KRB5Principal princ(principal_string, eupn);
 
