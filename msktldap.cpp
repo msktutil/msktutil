@@ -334,15 +334,9 @@ int ldap_set_userAccountControl_flag(const std::string &dn,
 
     switch (value) {
         case VALUE_ON:
-            VERBOSE("Setting userAccountControl bit at 0x%x to 0x%x",
-                    mask,
-                    value);
             new_userAcctFlags |= mask;
             break;
         case VALUE_OFF:
-            VERBOSE("Setting userAccountControl bit at 0x%x to 0x%x",
-                    mask,
-                    value);
             new_userAcctFlags &= ~mask;
             break;
         case VALUE_IGNORE:
@@ -351,6 +345,9 @@ int ldap_set_userAccountControl_flag(const std::string &dn,
     }
 
     if (new_userAcctFlags != flags->ad_userAccountControl) {
+        VERBOSE("Setting userAccountControl bit at 0x%x to 0x%x",
+                mask,
+                value);
         std::string new_userAcctFlags_string = sform("%d", new_userAcctFlags);
 
         ret = flags->ldap->simple_set_attr(dn,
