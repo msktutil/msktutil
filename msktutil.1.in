@@ -84,6 +84,12 @@ Deletes the host or service account from Active Directory.
 .TP
 .B reset
 Resets the current machine account's password to the default.
+.TP
+.B gmsa-retrieve
+Retrieves a group managed service account's (gMSA) current (and, if present, previous) password
+from its msDS-ManagedPassword attribute, derives Kerberos keys from it, and writes them to a
+separate keytab given with --gmsa-keytab.  Only reads the account in AD, never modifies it.
+Requires --gmsa-name and --gmsa-keytab.
 .SH OPTIONS
 .SS COMMON OPTIONS
 .TP
@@ -360,6 +366,15 @@ Windows Server 2025 introduces) are only usable with a new enough Kerberos libra
 "@PACKAGE_NAME@ --help" for the exact list (with a usable alias for each) this build supports. Other
 spellings some older msktutil releases accepted (e.g. bare "arcfour"/"rc4"/"aes128"/"aes256") are no
 longer accepted.
+.SS GMSA-RETRIEVE OPTIONS
+.TP
+--gmsa-name <name>
+The gMSA to retrieve.  Required.
+.TP
+--gmsa-keytab <file>
+Write the gMSA's derived Kerberos keys to <file>, separate from -k/--keytab, which is only used
+here to authenticate to Active Directory.  Required, and must not be the same file as
+-k/--keytab.
 .SH NOTES
 .SS PASSWORD EXPIRY
 .PP
