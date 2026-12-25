@@ -677,18 +677,42 @@ void add_keytab_entries(msktutil_flags *flags)
 void update_keytab(msktutil_flags *flags)
 {
     VERBOSE("Updating all entries for %s", flags->sAMAccountName.c_str());
-    add_principal_keytab(flags->sAMAccountName, flags);
+
+    /* password/enc_types/salt are the same for every principal below --
+     * compute them once here rather than redundantly inside each
+     * add_principal_keytab() call. */
+    std::string password = flags->dont_change_password ?
+        flags->old_account_password : flags->password;
+
+    std::vector<int32_t> enc_types;
+    std::string salt;
+    if (!password.empty()) {
+        VERBOSE("Using supportedEncryptionTypes: %s",
+                describe_ms_kerb_enctypes(flags->ad_supportedEncryptionTypes).c_str());
+
+        std::vector<krb5_enctype> all_ms_kerb_enctypes = ms_kerb_enctypes();
+        for (size_t i = 0; i < all_ms_kerb_enctypes.size(); i++) {
+            if (flags->ad_supportedEncryptionTypes &
+                ad_bit_for_enctype(all_ms_kerb_enctypes[i])) {
+                enc_types.push_back(all_ms_kerb_enctypes[i]);
+            }
+        }
+
+        salt = get_salt(flags);
+    }
+
+    add_principal_keytab(flags->sAMAccountName, password, enc_types, salt, flags);
     if (!flags->use_service_account) {
-        add_principal_keytab(flags->sAMAccountName_uppercase, flags);
+        add_principal_keytab(flags->sAMAccountName_uppercase, password, enc_types, salt, flags);
     }
     /* add upn */
     if (!flags->userPrincipalName.empty()) {
-        add_principal_keytab(flags->userPrincipalName, flags);
+        add_principal_keytab(flags->userPrincipalName, password, enc_types, salt, flags);
     }
     for (size_t i = 0; i < flags->ad_principals.size(); ++i) {
         if ((flags->userPrincipalName.empty()) ||
             flags->userPrincipalName.compare(flags->ad_principals[i]) != 0) {
-            add_principal_keytab(flags->ad_principals[i], flags);
+            add_principal_keytab(flags->ad_principals[i], password, enc_types, salt, flags);
         } else {
             VERBOSE("Entries for SPN %s have already been added. Skipping ...",
                     flags->ad_principals[i].c_str()
@@ -740,7 +764,11 @@ static void prune_keytab(KRB5Keytab& keytab, KRB5Principal &principal, krb5_time
     }
 }
 
-void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flags)
+void add_principal_keytab(const std::string &principal_arg,
+                          const std::string &password,
+                          const std::vector<int32_t> &enc_types,
+                          const std::string &salt,
+                          msktutil_flags *flags)
 {
     bool eupn;
     std::string principal_string =
@@ -756,8 +784,6 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
     krb5_timestamp min_keep_timestamp = time(NULL) - (7*24*60*60);
     prune_keytab(keytab, princ, min_keep_timestamp);
 
-    std::string password = flags->dont_change_password ?
-        flags->old_account_password : flags->password;
     if (password.empty()) {
         VERBOSE("No password available, skipping password-derived "
                 "entry for %s", principal_string.c_str());
@@ -765,19 +791,7 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
     }
 
     VERBOSE("Adding principal to keytab: %s", principal_string.c_str());
-    VERBOSE("Using supportedEncryptionTypes: %s",
-            describe_ms_kerb_enctypes(flags->ad_supportedEncryptionTypes).c_str());
 
-    std::vector<int32_t> enc_types;
-    std::vector<krb5_enctype> all_ms_kerb_enctypes = ms_kerb_enctypes();
-    for (size_t i = 0; i < all_ms_kerb_enctypes.size(); i++) {
-        if (flags->ad_supportedEncryptionTypes &
-            ad_bit_for_enctype(all_ms_kerb_enctypes[i])) {
-            enc_types.push_back(all_ms_kerb_enctypes[i]);
-        }
-    }
-
-    std::string salt = get_salt(flags);
     for (size_t i = 0; i < enc_types.size(); ++i) {
         VERBOSE("  Adding entry of enctype %s",
                 describe_enctype(static_cast<krb5_enctype>(enc_types[i])).c_str());
