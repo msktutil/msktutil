@@ -746,19 +746,27 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
     std::string principal_string =
         qualify_principal_name(principal_arg, flags, &eupn);
 
-    VERBOSE("Trying to add principal to keytab: %s", principal_string.c_str());
-    VERBOSE("Using supportedEncryptionTypes: %s",
-            describe_ms_kerb_enctypes(flags->ad_supportedEncryptionTypes).c_str());
+    KRB5Principal princ(principal_string, eupn);
+    KRB5Keytab keytab(flags->keytab_writename);
 
     /* Deliberately independent of flags->cleanup_days (the --remove-old
      * retention policy): this is a safety margin for already-issued
      * service tickets surviving a password rotation, not a cleanup
      * setting. */
     krb5_timestamp min_keep_timestamp = time(NULL) - (7*24*60*60);
-    KRB5Principal princ(principal_string, eupn);
-
-    KRB5Keytab keytab(flags->keytab_writename);
     prune_keytab(keytab, princ, min_keep_timestamp);
+
+    std::string password = flags->dont_change_password ?
+        flags->old_account_password : flags->password;
+    if (password.empty()) {
+        VERBOSE("No password available, skipping password-derived "
+                "entry for %s", principal_string.c_str());
+        return;
+    }
+
+    VERBOSE("Adding principal to keytab: %s", principal_string.c_str());
+    VERBOSE("Using supportedEncryptionTypes: %s",
+            describe_ms_kerb_enctypes(flags->ad_supportedEncryptionTypes).c_str());
 
     std::vector<int32_t> enc_types;
     std::vector<krb5_enctype> all_ms_kerb_enctypes = ms_kerb_enctypes();
@@ -770,19 +778,11 @@ void add_principal_keytab(const std::string &principal_arg, msktutil_flags *flag
     }
 
     std::string salt = get_salt(flags);
-    std::string password = flags->dont_change_password ?
-        flags->old_account_password : flags->password;
-
-    if (password.empty()) {
-        VERBOSE("No password available, skipping creation "
-                "of password-based keytab entries");
-    } else {
-        for(size_t i = 0; i < enc_types.size(); ++i) {
-            VERBOSE("  Adding entry of enctype %s",
-                    describe_enctype(static_cast<krb5_enctype>(enc_types[i])).c_str());
-            keytab.addEntry(princ, flags->kvno,
-                            static_cast<krb5_enctype>(enc_types[i]),
-                            password, salt);
-        }
+    for (size_t i = 0; i < enc_types.size(); ++i) {
+        VERBOSE("  Adding entry of enctype %s",
+                describe_enctype(static_cast<krb5_enctype>(enc_types[i])).c_str());
+        keytab.addEntry(princ, flags->kvno,
+                        static_cast<krb5_enctype>(enc_types[i]),
+                        password, salt);
     }
 }
